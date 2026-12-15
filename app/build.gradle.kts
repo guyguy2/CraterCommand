@@ -15,7 +15,7 @@ val keystoreProps = Properties().apply {
 }
 
 fun signingValue(env: String, prop: String): String? =
-    System.getenv(env)?.takeIf { it.isNotBlank() }
+    providers.environmentVariable(env).orNull?.takeIf { it.isNotBlank() }
         ?: keystoreProps.getProperty(prop)?.takeIf { it.isNotBlank() }
 
 android {
@@ -44,8 +44,8 @@ android {
             create("release") {
                 storeFile = file(releaseKeystorePath)
                 storePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
-                keyAlias = signingValue("ANDROID_KEYSTORE_ALIAS", "keyAlias")
-                keyPassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "keyPassword")
+                keyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword")
             }
         }
     }
