@@ -1,0 +1,37 @@
+<config>
+  <executableName>${app.executable}</executableName>
+  <mainClass>${app.mainclass}</mainClass>
+  <os>ios</os>
+  <target>ios</target>
+  <iosInfoPList>Info.plist.xml</iosInfoPList>
+  <resources>
+    <resource>
+      <directory>../app/src/main/assets</directory>
+      <includes>
+        <include>**</include>
+      </includes>
+      <skipPngCrush>true</skipPngCrush>
+    </resource>
+    <!-- ios/data/Assets.xcassets (AppIcon + launch color); MobiVM runs actool on any *.xcassets. -->
+    <resource>
+      <directory>data</directory>
+    </resource>
+  </resources>
+  <forceLinkClasses>
+    <pattern>com.happypuppy.cratercommand.IOSSceneDelegate</pattern>
+  </forceLinkClasses>
+  <libs>
+    <lib>z</lib>
+  </libs>
+  <frameworks>
+    <framework>UIKit</framework>
+    <framework>OpenGLES</framework>
+    <framework>QuartzCore</framework>
+    <framework>CoreGraphics</framework>
+    <framework>OpenAL</framework>
+    <framework>AudioToolbox</framework>
+    <framework>AVFoundation</framework>
+    <framework>GameController</framework>
+    <framework>StoreKit</framework>
+  </frameworks>
+</config>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Crater Command</string>
+    <string name="rate_app_subtitle">Rate Crater Command on Google Play</string>
+    <string name="privacy_policy_url">https://guyguy2.github.io/CraterCommand/privacy.html</string>
+</resources>

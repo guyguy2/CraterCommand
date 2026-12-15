@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 35+ enforces edge-to-edge with transparent system bars; omit deprecated statusBarColor / navigationBarColor. -->
+    <style name="Theme.CraterCommand.Base" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@color/crater_bg</item>
+        <item name="android:colorBackground">@color/crater_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.CraterCommand" parent="Theme.CraterCommand.Base">
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>
