@@ -6,7 +6,7 @@ A 16-bit destructible-terrain artillery warfare game for Android (and RoboVM iOS
 
 | Title | Battlefield | Armory Shop | Campaign | Settings |
 |---|---|---|---|---|
-| ![Title](docs/store-assets/title.png) | ![Gameplay](docs/store-assets/gameplay.png) | ![Shop](docs/store-assets/armory.png) | ![Campaign](docs/store-assets/campaign.png) | ![Settings](docs/store-assets/settings.png) |
+| ![Title](screenshots/title.png) | ![Gameplay](screenshots/gameplay_battle.png) | ![Shop](screenshots/armory.png) | ![Campaign](screenshots/campaign.png) | ![Settings](screenshots/settings.png) |
 
 ## Features
 

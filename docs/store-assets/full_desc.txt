@@ -1,0 +1,25 @@
+Crater Command is a 16-bit destructible-terrain artillery warfare game built for crisp landscape play. Carve craters across procedural mountains, read stratified jetstream winds, outwit 8 tactical AI commanders, and stock up at the between-round Armory Shop - solo or in local Pass & Play.
+
+DESTRUCTIBLE TERRAIN & FIELD ENGINEERING
+- Pixel-Level Cratering & Falling Dirt: Shells carve real craters out of 5 distinct biomes (Alpine Peaks, Red Canyon, Volcanic Caldera, Arctic Glacier, Neon Wasteland) while unsupported earth collapses and buries exposed tanks.
+- Bridges, Caches & Supply Crates: Shatter steel canyon bridges beneath enemy treads, unearth buried ammo caches for chain explosions, or collect parachuted supply crates mid-battle.
+- 7 Boundary Wall Modes & Weather Fronts: Master Open Sky, Concrete, Padded, Rubber, Spring, Wraparound, and Random walls alongside Clear, Crosswind Gust, Ion Static, and Ash Fall fronts.
+
+22 ORDNANCE WEAPONS & 10 DEFENSE SYSTEMS
+- Artillery & Cluster Payloads: Fire Light and Heavy Shells, Tactical Warheads, Megaton Cores, Split-5 MIRVs, Hydra-9 Salvos, and erratic Chaos Bursts.
+- Rollers, Tunnelers & Earth Movers: Send Hill and Siege Rollers down slopes, bore beneath ridges with Tunnel Augers and Drill Torpedoes, deploy Span Bridges, or entomb rivals with Mound Mortar and Mud Surge.
+- Energy, Fire & Shields: Slice peaks with Beam Cannons, burn valleys with Firestorm Canisters and Inferno Gel, and defend with 5 Shield tiers, Chute Packs, Drive Fuel, Homing Fins, and Impact Fuses.
+
+CAMPAIGN, SKIRMISH & PASS & PLAY
+- 15-Stage Iron Ridge Campaign: Battle across escalating biomes and AI commanders to earn up to 45 mastery stars.
+- 5 Quick Presets & Custom Battles: Launch 1v1 Blitz Duel, 4-Tank Skirmish, Pinball Valley, Earthshaker, or custom 2-6 tank matches with Sequential or Simultaneous turns and optional Free Market pricing.
+- 8 AI Personalities & Local Pass & Play: Challenge Rookie, Direct, Ricochet, Bracket, Tactician, Calculator, Overlord, and Mystery AIs, or pass one device with a full-screen turn Privacy Curtain.
+
+TOUCH-FIRST CONTROLS & ACCESSIBILITY
+- Two-Stage Aiming (Never Misfires): Drag anywhere in open sky for coarse aim, fine-tune with >= 48dp Angle and Power steppers, pinch-zoom or pan the arena, and fire only on explicit FIRE tap.
+- Colorblind-Safe & Readable: Distinct player shapes and high-contrast palettes, Reduced Motion support, 1x/2x/3x fast-forward, and full hardware keyboard/gamepad support.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, and zero internet permission required. Your campaign stars, high scores, and settings stay privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/CraterCommand
