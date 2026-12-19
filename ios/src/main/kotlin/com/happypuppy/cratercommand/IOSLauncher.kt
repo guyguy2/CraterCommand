@@ -24,7 +24,7 @@ class IOSLauncher : IOSApplication.Delegate() {
             useCompass = false
             useHaptics = false
             allowIpod = true
-            statusBarVisible = true
+            statusBarVisible = false
             orientationPortrait = false
             orientationLandscape = true
             hdpiMode = HdpiMode.Logical
@@ -33,12 +33,13 @@ class IOSLauncher : IOSApplication.Delegate() {
         val bridge = PlatformBridge(
             hapticDriver = IosPlatformBridge(),
             safeInsetsPxProvider = { readSafeAreaInsets() },
+            safeHorizontalInsetsPxProvider = { readSafeHorizontalInsets() },
             systemReducedMotionProvider = { readSystemReducedMotion() },
             appVersionName = versionName,
             appVersionCode = versionCode,
-            rateAppSubtitle = "Rate Crater Command on the App Store",
+            rateAppSubtitle = APP_STORE_RATE_SUBTITLE,
             onRateApp = { openRateApp() },
-            onOpenPrivacyPolicy = { openUrl("https://guyguy2.github.io/CraterCommand/privacy.html") },
+            onOpenPrivacyPolicy = { openUrl(PRIVACY_POLICY_URL) },
         )
         return IOSApplication(CraterCommandGdxGame(bridge = bridge), config).also { iosApplication = it }
     }
@@ -46,9 +47,19 @@ class IOSLauncher : IOSApplication.Delegate() {
     private fun openRateApp() {
         runOnMainThread {
             try {
-                @Suppress("DEPRECATION")
-                org.robovm.apple.storekit.SKStoreReviewController.requestReview()
+                val reviewUrl = AppStoreLinks.writeReviewUrl(APPLE_APP_ID)
+                if (reviewUrl != null) {
+                    UIApplication.getSharedApplication().openURL(
+                        NSURL(reviewUrl),
+                        UIApplicationOpenURLOptions(),
+                        VoidBooleanBlock { },
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    org.robovm.apple.storekit.SKStoreReviewController.requestReview()
+                }
             } catch (_: Throwable) {
+                // Rating is best-effort; never crash the game over it.
             }
         }
     }
@@ -91,6 +102,19 @@ class IOSLauncher : IOSApplication.Delegate() {
         }
     }
 
+    /**
+     * Left and right safe-area insets in points (landscape notch / Dynamic Island clearance).
+     * libGDX reports zero insets on iOS 27 full-screen windows, so we read UIWindow directly.
+     */
+    private fun readSafeHorizontalInsets(): Pair<Float, Float> {
+        return try {
+            val insets = iosApplication?.uiWindow?.safeAreaInsets ?: return 0f to 0f
+            insets.left.toFloat() to insets.right.toFloat()
+        } catch (_: Throwable) {
+            0f to 0f
+        }
+    }
+
     private fun readSystemReducedMotion(): Boolean {
         return try {
             UIAccessibilityGlobals.isReduceMotionEnabled()
@@ -100,6 +124,13 @@ class IOSLauncher : IOSApplication.Delegate() {
     }
 
     companion object {
+        private const val APP_STORE_RATE_SUBTITLE = "Rate Crater Command on the App Store"
+        private const val PRIVACY_POLICY_URL = "https://guyguy2.github.io/CraterCommand/privacy.html"
+
+        // Numeric Apple app id from App Store Connect (cicd/apps.json `apple_app_id`). Leave blank
+        // until the App Store record exists; openRateApp() then uses the system review prompt.
+        private const val APPLE_APP_ID = ""
+
         @JvmStatic
         fun main(argv: Array<String>) {
             val pool = NSAutoreleasePool()

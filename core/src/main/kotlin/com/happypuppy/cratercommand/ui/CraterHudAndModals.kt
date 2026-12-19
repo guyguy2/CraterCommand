@@ -226,6 +226,8 @@ class CraterHudAndModals(
         input: CraterInputController,
         battlefieldRenderer: BattlefieldRenderer,
         save: SaveState,
+        safeLeft: Float = 0f,
+        safeRight: Float = 0f,
     ) {
         when {
             resetConfirmOpen -> renderResetConfirm(batch, shapes, font, worldW, worldH)
@@ -236,13 +238,13 @@ class CraterHudAndModals(
             engine.phase == GamePhase.MATCH_SETUP -> renderMatchSetup(batch, shapes, font, worldW, worldH)
             engine.phase == GamePhase.PASS_CURTAIN -> renderPassCurtain(batch, shapes, font, worldW, worldH, engine)
             engine.phase == GamePhase.PAUSED -> {
-                renderPlayingHud(batch, shapes, font, worldW, worldH, safeTop, safeBottom, engine, input, battlefieldRenderer)
+                renderPlayingHud(batch, shapes, font, worldW, worldH, safeTop, safeBottom, safeLeft, safeRight, engine, input, battlefieldRenderer)
                 renderPauseModal(batch, shapes, font, worldW, worldH)
             }
             engine.phase == GamePhase.ROUND_SUMMARY -> renderRoundSummary(batch, shapes, font, worldW, worldH, engine)
             engine.phase == GamePhase.ARMORY_SHOP -> renderArmoryShop(batch, shapes, font, worldW, worldH, engine)
             engine.phase == GamePhase.MATCH_OVER -> renderMatchOver(batch, shapes, font, worldW, worldH, engine)
-            engine.phase == GamePhase.PLAYING -> renderPlayingHud(batch, shapes, font, worldW, worldH, safeTop, safeBottom, engine, input, battlefieldRenderer)
+            engine.phase == GamePhase.PLAYING -> renderPlayingHud(batch, shapes, font, worldW, worldH, safeTop, safeBottom, safeLeft, safeRight, engine, input, battlefieldRenderer)
             else -> Unit
         }
     }
@@ -397,6 +399,8 @@ class CraterHudAndModals(
         worldH: Float,
         safeTop: Float,
         safeBottom: Float,
+        safeLeft: Float,
+        safeRight: Float,
         engine: CraterEngine,
         input: CraterInputController,
         battlefieldRenderer: BattlefieldRenderer,
@@ -405,7 +409,7 @@ class CraterHudAndModals(
         val topBarY = worldH - safeTop - topBarH
         val railH = safeBottom + 66f
 
-        pauseBtnRect.set(worldW - 80f, topBarY + 1f, 68f, 48f)
+        pauseBtnRect.set(worldW - safeRight - 80f, topBarY + 1f, 68f, 48f)
         camBtnRect.set(pauseBtnRect.x - 74f, topBarY + 1f, 66f, 48f)
         ffBtnRect.set(camBtnRect.x - 62f, topBarY + 1f, 54f, 48f)
 
@@ -424,7 +428,7 @@ class CraterHudAndModals(
         // Active tank color chip & HP/Shield
         if (tank != null) {
             rgbToColor(tank.colorRgb, 1f, scratchColor)
-            GameUiPrimitives.drawRoundedRectFilled(shapes, 12f, topBarY + 11f, 14f, 28f, 4f, scratchColor)
+            GameUiPrimitives.drawRoundedRectFilled(shapes, safeLeft + 12f, topBarY + 11f, 14f, 28f, 4f, scratchColor)
         }
 
         // Top-right HUD buttons (>= 48u height)
@@ -499,7 +503,7 @@ class CraterHudAndModals(
             val rows = (owned.size + cols - 1) / cols
             val boxW = cols * cardW + (cols + 1) * gap
             val boxH = rows * cardH + (rows + 1) * gap
-            val bx = 12f
+            val bx = safeLeft + 12f
             val by = railH + 8f
             GameUiPrimitives.drawBorderedCard(shapes, bx, by, boxW, boxH, 12f, GameUiPalette.SURFACE_CARD, GameUiPalette.ACCENT_PRIMARY)
             owned.forEachIndexed { idx, spec ->
@@ -524,7 +528,7 @@ class CraterHudAndModals(
         if (tank != null) {
             val tankHeader = "${tank.name.take(9)}  HP:${tank.hp}  ${formatCurrency(tank.cash)}  R${engine.currentRound}/${engine.config.totalRounds}"
             GameUiPrimitives.drawLeftText(
-                batch, font, layout, tankHeader, 34f, topBarY + topBarH * 0.5f,
+                batch, font, layout, tankHeader, safeLeft + 34f, topBarY + topBarH * 0.5f,
                 scale = fontScaleFactor * 0.46f, color = GameUiPalette.TEXT_PRIMARY,
             )
         }
@@ -563,12 +567,15 @@ class CraterHudAndModals(
         if (tank != null) {
             val wSpec = OrdnanceCatalog.weapon(tank.selectedWeapon)
             val countStr = if (wSpec.infinite) "INF" else "x${tank.ammoOf(wSpec.id)}"
+            val ammoCompact = input.ammoRect.w < 120f
+            val iconSize = if (ammoCompact) 26f else 30f
+            val iconPad = if (ammoCompact) 4f else 6f
             sprites.iconForWeapon(wSpec.id)?.let { ic ->
-                batch.draw(ic, input.ammoRect.x + 6f, input.ammoRect.y + 10f, 30f, 30f)
+                batch.draw(ic, input.ammoRect.x + iconPad, input.ammoRect.y + (input.ammoRect.h - iconSize) * 0.5f, iconSize, iconSize)
             }
             GameUiPrimitives.drawLeftText(
                 batch, font, layout, "${wSpec.shortName}\n$countStr",
-                input.ammoRect.x + 40f, input.ammoRect.y + input.ammoRect.h * 0.5f,
+                input.ammoRect.x + iconPad + iconSize + 4f, input.ammoRect.y + input.ammoRect.h * 0.5f,
                 scale = fontScaleFactor * 0.36f,
                 color = if (input.weaponDrawerOpen) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
             )

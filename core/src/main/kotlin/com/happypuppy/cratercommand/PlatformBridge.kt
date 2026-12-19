@@ -35,6 +35,7 @@ class InMemoryPreferencesStore : PreferencesStore {
 data class PlatformBridge(
     val hapticDriver: HapticDriver = NoOpHapticDriver,
     val safeInsetsPxProvider: () -> Pair<Float, Float> = { 0f to 0f },
+    val safeHorizontalInsetsPxProvider: () -> Pair<Float, Float> = { 0f to 0f },
     val systemReducedMotionProvider: () -> Boolean = { false },
     val appVersionName: String = "1.0.0",
     val appVersionCode: Int = 1,

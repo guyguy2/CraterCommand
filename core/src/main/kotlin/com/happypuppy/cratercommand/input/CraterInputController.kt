@@ -63,7 +63,14 @@ class CraterInputController(
     private var firePointer: Int = -1
     private var lastDetentAngle: Int = -1
 
-    fun updateLayout(worldW: Float, worldH: Float, safeTop: Float, safeBottom: Float) {
+    fun updateLayout(
+        worldW: Float,
+        worldH: Float,
+        safeTop: Float,
+        safeBottom: Float,
+        safeLeft: Float = 0f,
+        safeRight: Float = 0f,
+    ) {
         viewW = worldW
         viewH = worldH
         val baseY = safeBottom + 8f
@@ -71,51 +78,68 @@ class CraterInputController(
         hudBottomY = worldH - safeTop - 52f
 
         val margin = 12f
-        val leftX = margin
-        val rightX = worldW - margin
+        val leftX = safeLeft + margin
+        val rightX = worldW - safeRight - margin
+        val usableW = (rightX - leftX).coerceAtLeast(480f)
         val btnH = 52f
-        val gap = 6f
+
+        val tank = engine.activeTank()
+        val hasGear = (tank?.gearOf(GearId.HEAT_GUIDANCE) ?: 0) > 0 ||
+            (tank?.gearOf(GearId.CONTACT_TRIGGER) ?: 0) > 0
+        val hasFuel = (tank?.gearOf(GearId.DRIVE_FUEL) ?: 0) > 0
+
+        val normalRequired = 128f +
+            (if (hasGear) 8f + 50f + 6f + 50f + 10f else 14f) +
+            (48f * 4 + 6f * 4 + 68f) * 2 + 14f +
+            (if (hasFuel) 48f * 2 + 6f + 10f else 10f) +
+            100f
+        val compact = usableW < normalRequired
+
+        val ammoW = if (compact) 106f else 128f
+        val fireW = if (compact) 86f else 100f
+        val gearW = if (compact) 48f else 50f
+        val stepW = 48f
+        val readoutW = if (compact) 54f else 68f
+        val gap = if (compact) 3f else 6f
+        val sectionGap = if (compact) 6f else 10f
+        val deckGap = if (compact) 8f else 14f
 
         // Left: Ammo drawer pill
-        ammoRect.set(leftX, baseY, 128f, btnH)
+        ammoRect.set(leftX, baseY, ammoW, btnH)
 
         // Fire CTA on far right
-        fireRect.set(rightX - 100f, baseY, 100f, btnH + 2f)
+        fireRect.set(rightX - fireW, baseY, fireW, btnH + 2f)
 
         // Drive buttons left of Fire when Fuel > 0
-        val driveRightX = fireRect.x - 10f
-        driveRightRect.set(driveRightX - 48f, baseY, 48f, btnH)
-        driveLeftRect.set(driveRightRect.x - gap - 48f, baseY, 48f, btnH)
+        val driveRightX = fireRect.x - sectionGap
+        driveRightRect.set(driveRightX - stepW, baseY, stepW, btnH)
+        driveLeftRect.set(driveRightRect.x - gap - stepW, baseY, stepW, btnH)
 
         // Optional Guidance/Fuse badges next to Ammo
-        guideRect.set(ammoRect.x + ammoRect.w + 8f, baseY, 50f, btnH)
-        fuseRect.set(guideRect.x + guideRect.w + gap, baseY, 50f, btnH)
+        guideRect.set(ammoRect.x + ammoRect.w + sectionGap, baseY, gearW, btnH)
+        fuseRect.set(guideRect.x + guideRect.w + gap, baseY, gearW, btnH)
 
         // Center Angle & Power stepper decks
-        val hasFuel = (engine.activeTank()?.gearOf(GearId.DRIVE_FUEL) ?: 0) > 0
-        val centerLeft = if ((engine.activeTank()?.gearOf(GearId.HEAT_GUIDANCE) ?: 0) > 0 ||
-            (engine.activeTank()?.gearOf(GearId.CONTACT_TRIGGER) ?: 0) > 0
-        ) {
-            fuseRect.x + fuseRect.w + 10f
+        val centerLeft = if (hasGear) {
+            fuseRect.x + fuseRect.w + sectionGap
         } else {
-            ammoRect.x + ammoRect.w + 14f
+            ammoRect.x + ammoRect.w + deckGap
         }
-        val centerRight = if (hasFuel) driveLeftRect.x - 10f else fireRect.x - 10f
-        val avail = (centerRight - centerLeft).coerceAtLeast(380f)
-        val deckMid = centerLeft + avail * 0.5f
+        val centerRight = if (hasFuel) driveLeftRect.x - sectionGap else fireRect.x - sectionGap
+        val deckW = stepW * 4 + gap * 4 + readoutW
+        val totalDecksW = deckW * 2 + deckGap
+        val decksStart = (centerLeft + (centerRight - centerLeft - totalDecksW) * 0.5f)
+            .coerceAtLeast(centerLeft)
 
-        val stepW = 48f
-        val readoutW = 68f
-        // Angle deck on left of deckMid
-        val angStart = (deckMid - 8f - (stepW * 4 + gap * 4 + readoutW)).coerceAtLeast(centerLeft)
-        angMinus5Rect.set(angStart, baseY, stepW, btnH)
+        // Angle deck on left
+        angMinus5Rect.set(decksStart, baseY, stepW, btnH)
         angMinus1Rect.set(angMinus5Rect.x + stepW + gap, baseY, stepW, btnH)
         val angReadoutEnd = angMinus1Rect.x + stepW + readoutW
         angPlus1Rect.set(angReadoutEnd, baseY, stepW, btnH)
         angPlus5Rect.set(angPlus1Rect.x + stepW + gap, baseY, stepW, btnH)
 
-        // Power deck on right of deckMid
-        val pwrStart = (angPlus5Rect.x + stepW + 14f).coerceAtLeast(deckMid + 4f)
+        // Power deck on right
+        val pwrStart = angPlus5Rect.x + stepW + deckGap
         pwrMinus25Rect.set(pwrStart, baseY, stepW, btnH)
         pwrMinus5Rect.set(pwrMinus25Rect.x + stepW + gap, baseY, stepW, btnH)
         val pwrReadoutEnd = pwrMinus5Rect.x + stepW + readoutW

@@ -60,6 +60,7 @@ class CraterCommandGdxGame(
     private var firstFrameNotified = false
     private var lastCatchBack: Boolean? = null
     private var matchEndRecorded = false
+    private var initialized = false
 
     override fun create() {
         battleCamera = OrthographicCamera()
@@ -170,13 +171,16 @@ class CraterCommandGdxGame(
                 return false
             }
         }
+        initialized = true
     }
 
     override fun resize(width: Int, height: Int) {
+        if (!initialized || width <= 0 || height <= 0) return
         battleViewport.update(width, height, true)
         uiViewport.update(width, height, true)
         val (safeTop, safeBottom) = computeSafeWorldInsets()
-        inputController.updateLayout(uiViewport.worldWidth, uiViewport.worldHeight, safeTop, safeBottom)
+        val (safeLeft, safeRight) = computeSafeHorizontalWorldInsets()
+        inputController.updateLayout(uiViewport.worldWidth, uiViewport.worldHeight, safeTop, safeBottom, safeLeft, safeRight)
         battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight)
     }
 
@@ -208,8 +212,9 @@ class CraterCommandGdxGame(
         }
 
         val (safeTop, safeBottom) = computeSafeWorldInsets()
+        val (safeLeft, safeRight) = computeSafeHorizontalWorldInsets()
         inputController.inputEnabled = !splash.isActive && !hud.isBlockingModalOpen(engine.phase)
-        inputController.updateLayout(uiViewport.worldWidth, uiViewport.worldHeight, safeTop, safeBottom)
+        inputController.updateLayout(uiViewport.worldWidth, uiViewport.worldHeight, safeTop, safeBottom, safeLeft, safeRight)
         syncBackKey()
 
         val effectivePhase = if (splash.isActive) GamePhase.INTRO else engine.phase
@@ -254,6 +259,8 @@ class CraterCommandGdxGame(
                 worldH = uiViewport.worldHeight,
                 safeTop = safeTop,
                 safeBottom = safeBottom,
+                safeLeft = safeLeft,
+                safeRight = safeRight,
                 engine = engine,
                 input = inputController,
                 battlefieldRenderer = battlefieldRenderer,
@@ -287,6 +294,7 @@ class CraterCommandGdxGame(
     }
 
     override fun pause() {
+        if (!initialized) return
         if (engine.phase == GamePhase.PLAYING || engine.phase == GamePhase.PASS_CURTAIN) {
             engine.pause()
         }
@@ -296,11 +304,13 @@ class CraterCommandGdxGame(
     }
 
     override fun resume() {
+        if (!initialized) return
         systemReducedMotion = bridge.systemReducedMotionProvider()
         inputController.reset()
     }
 
     override fun dispose() {
+        if (!initialized) return
         persistSave()
         battlefieldRenderer.dispose()
         sprites.dispose()
@@ -583,6 +593,15 @@ class CraterCommandGdxGame(
         val screenH = Gdx.graphics.height.coerceAtLeast(1).toFloat()
         val scaleY = uiViewport.worldHeight / screenH
         return (topPx * scaleY) to (bottomPx * scaleY)
+    }
+
+    private fun computeSafeHorizontalWorldInsets(): Pair<Float, Float> {
+        val (providerLeftPx, providerRightPx) = bridge.safeHorizontalInsetsPxProvider()
+        val leftPx = maxOf(providerLeftPx, Gdx.graphics.safeInsetLeft.toFloat())
+        val rightPx = maxOf(providerRightPx, Gdx.graphics.safeInsetRight.toFloat())
+        val screenW = Gdx.graphics.width.coerceAtLeast(1).toFloat()
+        val scaleX = uiViewport.worldWidth / screenW
+        return (leftPx * scaleX) to (rightPx * scaleX)
     }
 
     private fun syncBackKey() {
