@@ -1,5 +1,7 @@
 Crater Command is a 16-bit destructible-terrain artillery warfare game built for crisp landscape play. Carve craters across procedural mountains, read stratified jetstream winds, outwit 8 tactical AI commanders, and stock up at the between-round Armory Shop - solo or in local Pass & Play.
 
+100% offline-first and ad-free - no ads, no accounts, and no internet required.
+
 DESTRUCTIBLE TERRAIN & FIELD ENGINEERING
 - Pixel-Level Cratering & Falling Dirt: Shells carve real craters out of 5 distinct biomes (Alpine Peaks, Red Canyon, Volcanic Caldera, Arctic Glacier, Neon Wasteland) while unsupported earth collapses and buries exposed tanks.
 - Bridges, Caches & Supply Crates: Shatter steel canyon bridges beneath enemy treads, unearth buried ammo caches for chain explosions, or collect parachuted supply crates mid-battle.
