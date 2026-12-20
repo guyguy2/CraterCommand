@@ -12,7 +12,7 @@ Repo-specific contract for **Crater Command** (`com.happypuppy.cratercommand`). 
 - `core/src/main/kotlin/com/happypuppy/cratercommand/sim/` MUST have zero `com.badlogic.gdx.*` imports so `:core:test` runs deterministically on the JVM.
 - `:app:testDebugUnitTest` depends on `:core:test` so `cicd/scripts/local-ci.sh` executes all simulation and contrast tests.
 - Keep `render()` allocation-free, restore `GL_BLEND` before blended `ShapeRenderer` passes, and dispose all GPU/audio assets in `dispose()`.
-- Preserve two-stage sky drag + precision `>= 48 u` steppers + explicit `FIRE` button (drag release never fires), pinch-zoom/pan camera, pass-and-play privacy curtain, auto-pause on background, and clean `strings.xml` externalization.
+- Preserve two-stage sky drag + precision `>= 48 u` steppers + explicit `FIRE` button (drag release never fires), pinch-zoom/pan camera, pass-and-play privacy curtain, and auto-pause on background. Keep Android resource strings in `app/src/main/res/values/strings.xml` (currently `app_name`, `rate_app_subtitle`, `privacy_policy_url`; in-game canvas UI text lives in Kotlin).
 
 ## Build & Verify
 ```bash
@@ -21,8 +21,5 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
 ```
 Target `Pixel_10` exclusively via `-s emulator-5564` (never touch physical devices).
 
-## Agent Execution
-
-- Use subagents (`invoke_subagent`, `run_workflow`, `/swarm`) and/or Rex panes running separate `agy` instances (`rex split` / `rex window new ... -- agy -i "..."` or `agy -p "..."`) as needed when parallelism, context isolation, or a live monitorable session makes sense. Skip delegation for trivial edits; isolate concurrent writers via `workspace: "share"` or `git worktree add`, and follow `/Users/guy/dev/android/AGENTS.md` (Section 4) and `android-orchestration`.
-- Prompt the user **one decision or action at a time** (multiple choice via `ask_question` when available, with `(Recommended)` first and a brief reason; see `/Users/guy/dev/android/AGENTS.md` Section 5).
-- **UI Controls:** Prefer clear, recognizable icons over text labels in buttons, toolbars, and compact controls whenever the meaning is obvious (pair icon-only controls with localized `contentDescription`, tooltips where helpful, and `>= 48.dp` touch targets; keep concise text only when an icon alone would be ambiguous).
+## Workflow & Agent Execution
+Follow [../AGENTS.md](../AGENTS.md) for feature/bug workflows, icons-over-text controls, agent execution, and prompting; local CI/CD: `/Users/guy/dev/android/cicd/scripts/local-ci.sh`.
