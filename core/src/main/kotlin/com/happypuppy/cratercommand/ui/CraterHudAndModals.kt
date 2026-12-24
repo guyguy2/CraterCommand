@@ -1311,22 +1311,24 @@ class CraterHudAndModals(
         modalSecondaryRect.set(bx + 220f, cardRect.y + 146f, 200f, 48f)
         modalTertiaryRect.set(cardRect.x + 150f, cardRect.y + 26f, 200f, 50f)
 
+        val cx = cardRect.x + cardRect.w * 0.5f
+
         shapes.begin(ShapeRenderer.ShapeType.Filled)
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - 132f, cardRect.y + 223f, 264f, 26f, 13f, GameUiPalette.SURFACE_ELEVATED)
         GameUiPrimitives.drawButtonFilled(shapes, modalPrimaryRect, GameUiPalette.ACCENT_WARN, GameUiPalette.BORDER_SUBTLE, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, modalSecondaryRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, modalTertiaryRect, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.TEXT_PRIMARY, 10f)
         shapes.end()
 
         batch.begin()
-        val cx = cardRect.x + cardRect.w * 0.5f
         sprites.happyPuppyLogo?.let { logo ->
             val aspect = logo.width.toFloat() / logo.height.coerceAtLeast(1).toFloat()
             val h = 72f
             batch.draw(logo, cx - (h * aspect) * 0.5f, cardRect.y + 300f, h * aspect, h)
         }
         GameUiPrimitives.drawCenteredText(batch, font, layout, "CRATER COMMAND  v${bridge.appVersionName} (${bridge.appVersionCode})", cx, cardRect.y + 274f, fontScaleFactor * 0.52f)
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "Offline-first - No data collected - MIT License", cx, cardRect.y + 236f, fontScaleFactor * 0.40f, GameUiPalette.ACCENT_SUCCESS)
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "HappyPuppyApps", cx, cardRect.y + 114f, fontScaleFactor * 0.44f, GameUiPalette.TEXT_SECONDARY)
+        GameUiPrimitives.drawCenteredText(batch, font, layout, "Offline - Ad-free - No data collected", cx, cardRect.y + 236f, fontScaleFactor * 0.40f, GameUiPalette.ACCENT_SUCCESS)
+        GameUiPrimitives.drawCenteredText(batch, font, layout, "Happy Puppy Apps  |  MIT License", cx, cardRect.y + 114f, fontScaleFactor * 0.44f, GameUiPalette.TEXT_SECONDARY)
 
         GameUiPrimitives.drawCenteredText(batch, font, layout, "RATE APP", modalPrimaryRect.x + 100f, modalPrimaryRect.y + 24f, fontScaleFactor * 0.44f, GameUiPalette.BG_CANVAS)
         GameUiPrimitives.drawCenteredText(batch, font, layout, "PRIVACY POLICY", modalSecondaryRect.x + 100f, modalSecondaryRect.y + 24f, fontScaleFactor * 0.42f)
