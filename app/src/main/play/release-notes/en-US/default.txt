@@ -1,4 +1,4 @@
-16-Bit Graphics, Physics & Sound Overhaul (1.1.0):
-- Organic 16-bit stratified terrain across all 5 biomes with Bayer dithering, beveled cliffs, riveted steel bridges, and ember/soot crater charring
-- Enhanced 16-bit physics: angle-of-repose dirt avalanches, slope-aligned hulls, blast knockback, terrain-normal ricochets, and cliff-launching rollers
-- Full 16-bit FM/DSP music and 25 stereo-panned SFX with shell whistles, barrel recoil, smoke trails, and damage popups
+Crater & Controls Update (1.1.2):
+- Real scorched-earth craters now carve cleanly through terrain and bridges on every blast, direct tank hit, and wreck explosion with charred soot rims
+- Clear AIM vs MAP top HUD toggle, live on-tank aim protractor and reticle handle, cyan MAP pan frame, and 1-tap FIT view button
+- Smart zoomed-in swipe routing (drag inside the tank aim ring to aim, outside to pan) plus pinch-zoom protection so zooming never nudges your shot
