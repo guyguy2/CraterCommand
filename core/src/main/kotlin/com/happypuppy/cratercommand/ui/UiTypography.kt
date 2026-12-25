@@ -131,6 +131,7 @@ object CraterUiLayout {
     data class SettingsGeometry(
         val card: HitRect,
         val titleY: Float,
+        val closeX: HitRect,
         val music: HitRect,
         val sound: HitRect,
         val haptics: HitRect,
@@ -152,6 +153,7 @@ object CraterUiLayout {
         return SettingsGeometry(
             card = card,
             titleY = card.y + card.h - 36f,
+            closeX = HitRect(card.x + card.w - 60f, card.y + card.h - 60f, 48f, 48f),
             music = HitRect(lx, card.y + 340f, w, h),
             sound = HitRect(lx, card.y + 276f, w, h),
             haptics = HitRect(lx, card.y + 212f, w, h),
@@ -167,6 +169,7 @@ object CraterUiLayout {
 
     data class AboutGeometry(
         val card: HitRect,
+        val closeX: HitRect,
         val logoBottomY: Float,
         val logoH: Float,
         val appNameY: Float,
@@ -184,6 +187,7 @@ object CraterUiLayout {
         val left = cx - 228f
         return AboutGeometry(
             card = card,
+            closeX = HitRect(card.x + card.w - 60f, card.y + card.h - 60f, 48f, 48f),
             logoBottomY = card.y + 344f,
             logoH = 72f,
             appNameY = card.y + 318f,
@@ -451,9 +455,9 @@ object CraterUiLayout {
     ): TopHudGeometry {
         val topBarH = 52f
         val topBarY = worldH - safeTop - topBarH
-        val pauseBtn = HitRect(worldW - safeRight - 90f, topBarY + 2f, 78f, 48f)
-        val camBtn = HitRect(pauseBtn.x - 72f, topBarY + 2f, 66f, 48f)
-        val ffBtn = HitRect(camBtn.x - 62f, topBarY + 2f, 56f, 48f)
+        val pauseBtn = HitRect(worldW - safeRight - 64f, topBarY + 2f, 52f, 48f)
+        val camBtn = HitRect(pauseBtn.x - 60f, topBarY + 2f, 52f, 48f)
+        val ffBtn = HitRect(camBtn.x - 76f, topBarY + 2f, 68f, 48f)
         val tankHeaderX = safeLeft + 34f
         val leftZoneEnd = tankHeaderX + 318f
         val rightZoneStart = ffBtn.x - 10f

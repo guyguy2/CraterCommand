@@ -310,26 +310,28 @@ class UiTypographyAndLayoutTest {
                 "REDUCED MOTION" to s.reducedMotion,
                 "HIGH CONTRAST" to s.highContrast,
             )
-            assertTouchFloor("$tag Settings", sRows + listOf("reset" to s.reset, "done" to s.done))
+            assertTouchFloor("$tag Settings", sRows + listOf("closeX" to s.closeX, "reset" to s.reset, "done" to s.done))
             val sBoxes = mutableListOf<Pair<String, HitRect>>(
                 "title" to centeredInkBox("SETTINGS", s.card.centerX, s.titleY, UiTypography.TITLE_MODAL),
+                "closeX" to s.closeX,
                 "reset" to s.reset,
                 "done" to s.done,
             )
             for ((label, rect) in sRows) {
-                val lbl = leftInkBox(label, rect.x + 16f, rect.centerY, UiTypography.ROW_LABEL)
-                val valBox = rightInkBox("OFF", rect.x + rect.w - 16f, rect.centerY, UiTypography.ROW_VALUE)
+                val lbl = leftInkBox(label, rect.x + 48f, rect.centerY, UiTypography.ROW_LABEL)
+                val switchBox = HitRect(rect.x + rect.w - 14f - 48f, rect.centerY - 13f, 48f, 26f)
                 assertTrue("$tag Settings '$label' fits row", inside(lbl, rect, 8f, 4f))
-                assertTrue("$tag Settings '$label' clears value", lbl.x + lbl.w <= valBox.x - 12f)
+                assertTrue("$tag Settings '$label' clears toggle pill", lbl.x + lbl.w <= switchBox.x - 10f)
                 sBoxes += label to rect
             }
+            assertTrue("$tag Settings closeX inside card", inside(s.closeX, s.card, 8f, 8f))
             assertTrue("$tag Settings RESET fits", inside(centeredInkBox("RESET PROGRESS", s.reset.centerX, s.reset.centerY, UiTypography.BUTTON_SECONDARY), s.reset, 8f, 4f))
             assertTrue("$tag Settings DONE fits", inside(centeredInkBox("DONE", s.done.centerX, s.done.centerY, UiTypography.CTA_PRIMARY), s.done, 8f, 4f))
             assertNoOverlaps("$tag Settings", sBoxes)
 
             // About modal
             val a = CraterUiLayout.about(vp.worldW, vp.worldH)
-            assertTouchFloor("$tag About", listOf("rate" to a.rate, "privacy" to a.privacy, "close" to a.close))
+            assertTouchFloor("$tag About", listOf("closeX" to a.closeX, "rate" to a.rate, "privacy" to a.privacy, "close" to a.close))
             assertTrue("$tag About trust pill widened", a.trustPill.w >= 420f && a.trustPill.h >= 36f)
             val aCx = a.card.centerX
             val logoBox = HitRect(aCx - 40f, a.logoBottomY, 80f, a.logoH)
@@ -342,6 +344,7 @@ class UiTypographyAndLayoutTest {
             assertTrue("$tag About PRIVACY fits", inside(centeredInkBox("PRIVACY POLICY", a.privacy.centerX, a.privacy.centerY, UiTypography.ROW_LABEL), a.privacy, 8f, 4f))
             assertTrue("$tag About CLOSE fits", inside(centeredInkBox("CLOSE", a.close.centerX, a.close.centerY, UiTypography.CTA_PRIMARY), a.close, 8f, 4f))
             val aboutBoxes = listOf(
+                "closeX" to a.closeX,
                 "logo" to logoBox,
                 "name" to appNameBox,
                 "version" to versionBox,
@@ -529,7 +532,7 @@ class UiTypographyAndLayoutTest {
             assertTouchFloor("$tag TopHUD", listOf("ff" to top.ffBtn, "cam" to top.camBtn, "pause" to top.pauseBtn))
             val headerBox = leftInkBox("COMMANDER HP:100 $99,999 R10/10", top.tankHeaderX, top.topBarY + top.topBarH * 0.5f, UiTypography.HUD_TOP_BAR)
             for (wf in WeatherFront.entries) {
-                val windText = "WIND 90 << [CONCRETE]${UiTypography.compactWeatherLabel(wf.name)}"
+                val windText = "WIND 90 [CONCRETE]${UiTypography.compactWeatherLabel(wf.name)}"
                 val windBox = centeredInkBox(windText, top.windCenterX, top.topBarY + top.topBarH * 0.5f, UiTypography.HUD_WIND_BAR)
                 assertNoOverlaps("$tag TopHUD-$wf", listOf(
                     "header" to headerBox,
@@ -539,7 +542,7 @@ class UiTypographyAndLayoutTest {
                     "pause" to top.pauseBtn,
                 ))
             }
-            assertTrue("$tag PAUSE label fits", inside(centeredInkBox("PAUSE", top.pauseBtn.centerX, top.pauseBtn.centerY, UiTypography.HUD_TOP_BTN), top.pauseBtn, 4f, 4f))
+            assertTrue("$tag FF icon+label fits", inside(centeredInkBox("4X", top.ffBtn.centerX + 10.5f, top.ffBtn.centerY, UiTypography.HUD_TOP_BTN), top.ffBtn, 4f, 4f))
 
             // Bottom Command Rail with all optional gear + fuel equipped (worst-case compact stress test)
             for (combo in listOf(false to false, true to true)) {

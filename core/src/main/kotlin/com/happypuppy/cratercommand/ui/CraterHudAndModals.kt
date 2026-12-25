@@ -203,6 +203,44 @@ class CraterHudAndModals(
     private val setContrastRect = HitRect()
     private val setResetRect = HitRect()
     private val setCloseRect = HitRect()
+    private val setCloseXRect = HitRect()
+    private val aboutCloseXRect = HitRect()
+
+    private fun measureTextWidth(font: BitmapFont, text: String, scale: Float): Float {
+        font.data.setScale(scale)
+        layout.setText(font, text)
+        return layout.width
+    }
+
+    private fun drawCenteredTextWithIconOffset(
+        batch: SpriteBatch,
+        font: BitmapFont,
+        text: String,
+        rect: HitRect,
+        scale: Float,
+        color: Color,
+        iconW: Float,
+        gap: Float,
+    ) {
+        GameUiPrimitives.drawCenteredText(
+            batch, font, layout, text,
+            rect.centerX + (iconW + gap) * 0.5f, rect.centerY,
+            scale = scale, color = color,
+        )
+    }
+
+    private fun iconCenterXForLabelButton(
+        font: BitmapFont,
+        text: String,
+        rect: HitRect,
+        scale: Float,
+        iconW: Float,
+        gap: Float,
+    ): Float {
+        val textW = measureTextWidth(font, text, scale)
+        val totalW = iconW + gap + textW
+        return rect.centerX - totalW * 0.5f + iconW * 0.5f
+    }
 
     fun isBlockingModalOpen(phase: GamePhase): Boolean =
         settingsOpen || aboutOpen || campaignOpen || resetConfirmOpen || phase != GamePhase.PLAYING
@@ -314,6 +352,7 @@ class CraterHudAndModals(
             return null
         }
         if (aboutOpen) {
+            if (aboutCloseXRect.contains(uiX, uiY)) return HudAction.CloseAbout
             if (modalPrimaryRect.contains(uiX, uiY)) return HudAction.RateApp
             if (modalSecondaryRect.contains(uiX, uiY)) return HudAction.OpenPrivacy
             if (modalTertiaryRect.contains(uiX, uiY)) return HudAction.CloseAbout
@@ -321,6 +360,7 @@ class CraterHudAndModals(
         }
         if (settingsOpen) {
             return when {
+                setCloseXRect.contains(uiX, uiY) -> HudAction.CloseSettings
                 setMusicRect.contains(uiX, uiY) -> HudAction.ToggleMusic
                 setSoundRect.contains(uiX, uiY) -> HudAction.ToggleSound
                 setHapticsRect.contains(uiX, uiY) -> HudAction.ToggleHaptics
@@ -586,35 +626,28 @@ class CraterHudAndModals(
             )
         }
 
-        // Center Wind + Wall Mode
+        // Center Wind + Wall Mode (vector arrows replace ASCII ">>" / "<<")
         val windVal = engine.valleyWind.roundToInt()
-        val windDir = if (windVal > 1) ">> ${abs(windVal)}" else if (windVal < -1) "${abs(windVal)} <<" else "CALM"
+        val windAbs = abs(windVal)
         val weatherTag = UiTypography.compactWeatherLabel(engine.currentWeather.name)
-        val centerText = "WIND $windDir [${engine.currentWallMode.shortLabel}]$weatherTag"
+        val centerText = if (windAbs > 1) {
+            "WIND $windAbs [${engine.currentWallMode.shortLabel}]$weatherTag"
+        } else {
+            "WIND CALM [${engine.currentWallMode.shortLabel}]$weatherTag"
+        }
+        val windScale = fontScaleFactor * UiTypography.HUD_WIND_BAR
+        val windTextW = measureTextWidth(font, centerText, windScale)
         GameUiPrimitives.drawCenteredText(
             batch, font, layout, centerText,
             topHudGeo.windCenterX, topBarY + topBarH * 0.5f,
-            scale = fontScaleFactor * UiTypography.HUD_WIND_BAR, color = GameUiPalette.ACCENT_PRIMARY,
+            scale = windScale, color = GameUiPalette.ACCENT_PRIMARY,
         )
 
-        // Top-right button labels
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "${engine.fastForwardMultiplier}X",
-            ffBtnRect.centerX, ffBtnRect.centerY,
-            scale = fontScaleFactor * UiTypography.HUD_TOP_BTN,
-            color = if (engine.fastForwardMultiplier > 1) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
-        )
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, if (battlefieldRenderer.manualCameraMode) "FIT" else "CAM",
-            camBtnRect.centerX, camBtnRect.centerY,
-            scale = fontScaleFactor * UiTypography.HUD_TOP_BTN,
-            color = if (battlefieldRenderer.manualCameraMode) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
-        )
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "PAUSE",
-            pauseBtnRect.centerX, pauseBtnRect.centerY,
-            scale = fontScaleFactor * UiTypography.HUD_TOP_BTN, color = GameUiPalette.TEXT_PRIMARY,
-        )
+        // Top-right button label (FF pairs icon + multiplier; CAM & PAUSE are icon-only)
+        val ffText = "${engine.fastForwardMultiplier}X"
+        val ffScale = fontScaleFactor * UiTypography.HUD_TOP_BTN
+        val ffColor = if (engine.fastForwardMultiplier > 1) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+        drawCenteredTextWithIconOffset(batch, font, ffText, ffBtnRect, ffScale, ffColor, iconW = 16f, gap = 5f)
 
         // Bottom Command Rail labels
         if (tank != null) {
@@ -672,11 +705,6 @@ class CraterHudAndModals(
             drawStepLabel(batch, font, input.pwrPlus5Rect, "+5")
             drawStepLabel(batch, font, input.pwrPlus25Rect, "+25")
 
-            if (tank.gearOf(GearId.DRIVE_FUEL) > 0) {
-                drawStepLabel(batch, font, input.driveLeftRect, "<")
-                drawStepLabel(batch, font, input.driveRightRect, ">")
-            }
-
             GameUiPrimitives.drawCenteredText(
                 batch, font, layout, if (humanActive) "FIRE" else "WAIT",
                 input.fireRect.centerX, input.fireRect.centerY,
@@ -703,6 +731,39 @@ class CraterHudAndModals(
             }
         }
         batch.end()
+
+        // Vector icons pass on top of top HUD and bottom command rail buttons
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        if (windAbs > 1) {
+            val windArrowColor = if (windAbs >= 40) GameUiPalette.ACCENT_WARN else GameUiPalette.ACCENT_PRIMARY
+            if (windVal > 1) {
+                UiIcons.drawWindChevronIcon(
+                    shapes, topHudGeo.windCenterX + windTextW * 0.5f + 13f, topBarY + topBarH * 0.5f,
+                    pointRight = true, color = windArrowColor, scale = 0.92f,
+                )
+            } else {
+                UiIcons.drawWindChevronIcon(
+                    shapes, topHudGeo.windCenterX - windTextW * 0.5f - 13f, topBarY + topBarH * 0.5f,
+                    pointRight = false, color = windArrowColor, scale = 0.92f,
+                )
+            }
+        }
+        val ffIconX = iconCenterXForLabelButton(font, ffText, ffBtnRect, ffScale, iconW = 16f, gap = 5f)
+        UiIcons.drawFastForwardIcon(shapes, ffIconX, ffBtnRect.centerY, ffColor, scale = 0.85f)
+        val camFg = if (battlefieldRenderer.manualCameraMode) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+        val camBg = if (battlefieldRenderer.manualCameraMode) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.SURFACE_ELEVATED
+        UiIcons.drawCameraOrFitIcon(
+            shapes, camBtnRect.centerX, camBtnRect.centerY,
+            color = camFg, bgCutout = camBg, fitMode = battlefieldRenderer.manualCameraMode, scale = 0.95f,
+        )
+        UiIcons.drawPauseIcon(shapes, pauseBtnRect.centerX, pauseBtnRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.95f)
+        if (tank != null && tank.gearOf(GearId.DRIVE_FUEL) > 0) {
+            val arrowColor = if (humanActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+            UiIcons.drawLeftArrowIcon(shapes, input.driveLeftRect.centerX, input.driveLeftRect.centerY, arrowColor, scale = 0.95f)
+            UiIcons.drawRightArrowIcon(shapes, input.driveRightRect.centerX, input.driveRightRect.centerY, arrowColor, scale = 0.95f)
+        }
+        shapes.end()
     }
 
     private fun drawStepLabel(batch: SpriteBatch, font: BitmapFont, rect: HitRect, text: String) {
@@ -779,21 +840,29 @@ class CraterHudAndModals(
             customBtnRect.centerX, customBtnRect.centerY,
             scale = fontScaleFactor * UiTypography.BUTTON_COMPACT, color = GameUiPalette.TEXT_PRIMARY,
         )
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "SETTINGS",
-            settingsBtnRect.centerX, settingsBtnRect.centerY,
-            scale = fontScaleFactor * UiTypography.BUTTON_SECONDARY, color = GameUiPalette.TEXT_PRIMARY,
+        drawCenteredTextWithIconOffset(
+            batch, font, "SETTINGS", settingsBtnRect,
+            fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.TEXT_PRIMARY,
+            iconW = 20f, gap = 8f,
         )
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "ABOUT",
-            aboutBtnRect.centerX, aboutBtnRect.centerY,
-            scale = fontScaleFactor * UiTypography.BUTTON_SECONDARY, color = GameUiPalette.TEXT_PRIMARY,
+        drawCenteredTextWithIconOffset(
+            batch, font, "ABOUT", aboutBtnRect,
+            fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.TEXT_PRIMARY,
+            iconW = 20f, gap = 8f,
         )
         GameUiPrimitives.drawCenteredText(
             batch, font, layout, "100% OFFLINE  -  PASS & PLAY + 8 AI COMMANDERS",
             cx, titleGeo.footerY, scale = fontScaleFactor * UiTypography.BODY, color = GameUiPalette.TEXT_SECONDARY,
         )
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val setIx = iconCenterXForLabelButton(font, "SETTINGS", settingsBtnRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 20f, gap = 8f)
+        UiIcons.drawSettingsGearIcon(shapes, setIx, settingsBtnRect.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, scale = 0.80f)
+        val abtIx = iconCenterXForLabelButton(font, "ABOUT", aboutBtnRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 20f, gap = 8f)
+        UiIcons.drawInfoIcon(shapes, abtIx, aboutBtnRect.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, scale = 0.80f)
+        shapes.end()
     }
 
     private fun renderCampaign(
@@ -833,21 +902,45 @@ class CraterHudAndModals(
         )
         for (i in 0 until 15) {
             val st = CampaignCatalog.stages[i]
-            val stars = save.campaignStars[st.stageNumber] ?: 0
-            val starStr = "*".repeat(stars) + "-".repeat(3 - stars)
             val r = stageRects[i]
             GameUiPrimitives.drawCenteredText(
-                batch, font, layout, "${st.stageNumber}. ${st.biome.label.split(' ')[0].uppercase()}\n$starStr",
-                r.centerX, r.centerY,
+                batch, font, layout, "${st.stageNumber}. ${st.biome.label.split(' ')[0].uppercase()}",
+                r.centerX, r.centerY + 14f,
                 scale = fontScaleFactor * UiTypography.SUBTITLE, color = GameUiPalette.TEXT_PRIMARY,
             )
         }
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "BACK",
-            modalSecondaryRect.centerX, modalSecondaryRect.centerY,
-            scale = fontScaleFactor * UiTypography.BUTTON_SECONDARY, color = GameUiPalette.TEXT_PRIMARY,
+        drawCenteredTextWithIconOffset(
+            batch, font, "BACK", modalSecondaryRect,
+            fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.TEXT_PRIMARY,
+            iconW = 18f, gap = 8f,
         )
         batch.end()
+
+        // Drawn campaign stars (filled warn for earned, hollow subtle for unearned) + BACK arrow
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        for (i in 0 until 15) {
+            val stars = save.campaignStars[i + 1] ?: 0
+            val unlocked = (i + 1) <= save.maxUnlockedStage
+            val r = stageRects[i]
+            val tileBg = when {
+                stars > 0 -> GameUiPalette.SURFACE_ELEVATED
+                unlocked -> scratchColor.set(0.118f, 0.161f, 0.231f, 1f)
+                else -> GameUiPalette.SURFACE_CARD
+            }
+            val starY = r.centerY - 14f
+            for (s in 0 until 3) {
+                val sx = r.centerX + (s - 1) * 26f
+                if (s < stars) {
+                    UiIcons.drawStarIcon(shapes, sx, starY, GameUiPalette.ACCENT_WARN, bgCutout = null, scale = 0.88f)
+                } else {
+                    UiIcons.drawStarIcon(shapes, sx, starY, GameUiPalette.BORDER_SUBTLE, bgCutout = tileBg, scale = 0.84f)
+                }
+            }
+        }
+        val backIx = iconCenterXForLabelButton(font, "BACK", modalSecondaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 18f, gap = 8f)
+        UiIcons.drawBackArrowIcon(shapes, backIx, modalSecondaryRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.80f)
+        shapes.end()
     }
 
     private fun renderMatchSetup(
@@ -970,9 +1063,19 @@ class CraterHudAndModals(
             if (setupConfig.freeMarketEnabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
         )
 
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "BACK", modalSecondaryRect.centerX, modalSecondaryRect.centerY, fontScaleFactor * UiTypography.BUTTON_SECONDARY)
+        drawCenteredTextWithIconOffset(
+            batch, font, "BACK", modalSecondaryRect,
+            fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.TEXT_PRIMARY,
+            iconW = 18f, gap = 8f,
+        )
         GameUiPrimitives.drawCenteredText(batch, font, layout, "START BATTLE", modalPrimaryRect.centerX, modalPrimaryRect.centerY, fontScaleFactor * UiTypography.CTA_PRIMARY, GameUiPalette.BG_CANVAS)
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val backIx = iconCenterXForLabelButton(font, "BACK", modalSecondaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 18f, gap = 8f)
+        UiIcons.drawBackArrowIcon(shapes, backIx, modalSecondaryRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.80f)
+        shapes.end()
     }
 
     private fun renderPassCurtain(
@@ -1023,10 +1126,20 @@ class CraterHudAndModals(
         val cx = cardRect.centerX
         GameUiPrimitives.drawCenteredText(batch, font, layout, "PAUSED", cx, pauseGeo.titleY, fontScaleFactor * UiTypography.TITLE_PAUSE)
         GameUiPrimitives.drawCenteredText(batch, font, layout, "RESUME", cx, modalPrimaryRect.centerY, fontScaleFactor * UiTypography.CTA_PRIMARY, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "SETTINGS", cx, modalSecondaryRect.centerY, fontScaleFactor * UiTypography.BUTTON_SECONDARY)
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "RESTART MATCH", cx, modalTertiaryRect.centerY, fontScaleFactor * UiTypography.BUTTON_SECONDARY)
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "MAIN MENU", cx, modalQuaternaryRect.centerY, fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.ACCENT_DANGER)
+        drawCenteredTextWithIconOffset(batch, font, "SETTINGS", modalSecondaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.TEXT_PRIMARY, iconW = 20f, gap = 8f)
+        drawCenteredTextWithIconOffset(batch, font, "RESTART MATCH", modalTertiaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.TEXT_PRIMARY, iconW = 20f, gap = 8f)
+        drawCenteredTextWithIconOffset(batch, font, "MAIN MENU", modalQuaternaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.ACCENT_DANGER, iconW = 20f, gap = 8f)
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        val setIx = iconCenterXForLabelButton(font, "SETTINGS", modalSecondaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 20f, gap = 8f)
+        UiIcons.drawSettingsGearIcon(shapes, setIx, modalSecondaryRect.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, scale = 0.80f)
+        val resIx = iconCenterXForLabelButton(font, "RESTART MATCH", modalTertiaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 20f, gap = 8f)
+        UiIcons.drawRestartIcon(shapes, resIx, modalTertiaryRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.82f)
+        val homeIx = iconCenterXForLabelButton(font, "MAIN MENU", modalQuaternaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 20f, gap = 8f)
+        UiIcons.drawHomeIcon(shapes, homeIx, modalQuaternaryRect.centerY, GameUiPalette.ACCENT_DANGER, GameUiPalette.SURFACE_ELEVATED, scale = 0.78f)
+        shapes.end()
     }
 
     private fun renderRoundSummary(
@@ -1202,10 +1315,17 @@ class CraterHudAndModals(
         val cx = cardRect.centerX
         val champ = engine.tanks.getOrNull(engine.matchWinnerIndex)
         GameUiPrimitives.drawCenteredText(batch, font, layout, "VICTORY: ${champ?.name ?: "COMMANDER"}", cx, matchOverGeo.titleY, fontScaleFactor * UiTypography.TITLE_SUMMARY, GameUiPalette.ACCENT_WARN)
+        var campaignStarsEarned = -1
+        var clearedTextWidth = 0f
         if (engine.config.campaignStageId > 0 && champ?.isHuman == true) {
             val st = CampaignCatalog.stage(engine.config.campaignStageId)
-            val stars = CampaignCatalog.computeCampaignStars(st, champ, true)
-            GameUiPrimitives.drawCenteredText(batch, font, layout, "STAGE ${st.stageNumber} CLEARED  -  STARS: ${"*".repeat(stars)}", cx, matchOverGeo.subtitleY, fontScaleFactor * UiTypography.SUBTITLE, GameUiPalette.ACCENT_SUCCESS)
+            campaignStarsEarned = CampaignCatalog.computeCampaignStars(st, champ, true)
+            val clearedText = "STAGE ${st.stageNumber} CLEARED"
+            clearedTextWidth = measureTextWidth(font, clearedText, fontScaleFactor * UiTypography.SUBTITLE)
+            GameUiPrimitives.drawCenteredText(
+                batch, font, layout, clearedText,
+                cx - 42f, matchOverGeo.subtitleY, fontScaleFactor * UiTypography.SUBTITLE, GameUiPalette.ACCENT_SUCCESS,
+            )
         } else {
             GameUiPrimitives.drawCenteredText(batch, font, layout, "FINAL STANDINGS (${engine.config.scoringMode.label.uppercase()})", cx, matchOverGeo.subtitleY, fontScaleFactor * UiTypography.SUBTITLE, GameUiPalette.TEXT_SECONDARY)
         }
@@ -1222,8 +1342,25 @@ class CraterHudAndModals(
         }
 
         GameUiPrimitives.drawCenteredText(batch, font, layout, "PLAY AGAIN", modalPrimaryRect.centerX, modalPrimaryRect.centerY, fontScaleFactor * UiTypography.CTA_PRIMARY, GameUiPalette.BG_CANVAS)
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "MAIN MENU", modalSecondaryRect.centerX, modalSecondaryRect.centerY, fontScaleFactor * UiTypography.BUTTON_SECONDARY)
+        drawCenteredTextWithIconOffset(batch, font, "MAIN MENU", modalSecondaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.TEXT_PRIMARY, iconW = 20f, gap = 8f)
         batch.end()
+
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        if (campaignStarsEarned >= 0) {
+            val startX = cx - 42f + clearedTextWidth * 0.5f + 22f
+            for (s in 0 until 3) {
+                val sx = startX + s * 24f
+                if (s < campaignStarsEarned) {
+                    UiIcons.drawStarIcon(shapes, sx, matchOverGeo.subtitleY, GameUiPalette.ACCENT_WARN, bgCutout = null, scale = 0.80f)
+                } else {
+                    UiIcons.drawStarIcon(shapes, sx, matchOverGeo.subtitleY, GameUiPalette.BORDER_SUBTLE, bgCutout = GameUiPalette.SURFACE_CARD, scale = 0.76f)
+                }
+            }
+        }
+        val homeIx = iconCenterXForLabelButton(font, "MAIN MENU", modalSecondaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 20f, gap = 8f)
+        UiIcons.drawHomeIcon(shapes, homeIx, modalSecondaryRect.centerY, GameUiPalette.TEXT_PRIMARY, GameUiPalette.SURFACE_ELEVATED, scale = 0.78f)
+        shapes.end()
     }
 
     private fun renderSettings(
@@ -1247,6 +1384,7 @@ class CraterHudAndModals(
         setContrastRect.set(settingsGeo.highContrast)
         setResetRect.set(settingsGeo.reset)
         setCloseRect.set(settingsGeo.done)
+        setCloseXRect.set(settingsGeo.closeX)
 
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         drawToggleBox(shapes, setMusicRect, save.musicEnabled)
@@ -1257,20 +1395,51 @@ class CraterHudAndModals(
         drawToggleBox(shapes, setAutoFfRect, save.autoFastForwardAi)
         drawToggleBox(shapes, setMotionRect, save.reducedMotion)
         drawToggleBox(shapes, setContrastRect, save.highContrastSymbols)
+        GameUiPrimitives.drawButtonFilled(shapes, setCloseXRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, setResetRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.ACCENT_DANGER, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, setCloseRect, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.TEXT_PRIMARY, 10f)
+
+        // Leading category icons (muted slash when OFF) + pill toggle switches
+        val rowBg = GameUiPalette.SURFACE_ELEVATED
+        val onColor = GameUiPalette.ACCENT_PRIMARY
+        val offColor = GameUiPalette.TEXT_SECONDARY
+        UiIcons.drawMusicNoteIcon(shapes, setMusicRect.x + 26f, setMusicRect.centerY, if (save.musicEnabled) onColor else offColor, muted = !save.musicEnabled, scale = 0.88f)
+        UiIcons.drawToggleSwitch(shapes, setMusicRect.x + setMusicRect.w - 14f, setMusicRect.centerY, save.musicEnabled)
+
+        UiIcons.drawSpeakerIcon(shapes, setSoundRect.x + 26f, setSoundRect.centerY, if (save.soundEnabled) onColor else offColor, muted = !save.soundEnabled, scale = 0.88f)
+        UiIcons.drawToggleSwitch(shapes, setSoundRect.x + setSoundRect.w - 14f, setSoundRect.centerY, save.soundEnabled)
+
+        UiIcons.drawHapticsIcon(shapes, setHapticsRect.x + 26f, setHapticsRect.centerY, if (save.hapticsEnabled) onColor else offColor, rowBg, muted = !save.hapticsEnabled, scale = 0.88f)
+        UiIcons.drawToggleSwitch(shapes, setHapticsRect.x + setHapticsRect.w - 14f, setHapticsRect.centerY, save.hapticsEnabled)
+
+        UiIcons.drawTrajectoryIcon(shapes, setTrajRect.x + 26f, setTrajRect.centerY, if (save.trajectoryPreview) onColor else offColor, muted = !save.trajectoryPreview, scale = 0.88f)
+        UiIcons.drawToggleSwitch(shapes, setTrajRect.x + setTrajRect.w - 14f, setTrajRect.centerY, save.trajectoryPreview)
+
+        UiIcons.drawGhostArcIcon(shapes, setGhostRect.x + 26f, setGhostRect.centerY, if (save.ghostShotEnabled) onColor else offColor, rowBg, muted = !save.ghostShotEnabled, scale = 0.88f)
+        UiIcons.drawToggleSwitch(shapes, setGhostRect.x + setGhostRect.w - 14f, setGhostRect.centerY, save.ghostShotEnabled)
+
+        UiIcons.drawFastForwardIcon(shapes, setAutoFfRect.x + 26f, setAutoFfRect.centerY, if (save.autoFastForwardAi) onColor else offColor, scale = 0.90f)
+        UiIcons.drawToggleSwitch(shapes, setAutoFfRect.x + setAutoFfRect.w - 14f, setAutoFfRect.centerY, save.autoFastForwardAi)
+
+        UiIcons.drawMotionIcon(shapes, setMotionRect.x + 26f, setMotionRect.centerY, if (save.reducedMotion) onColor else offColor, reduced = save.reducedMotion, scale = 0.88f)
+        UiIcons.drawToggleSwitch(shapes, setMotionRect.x + setMotionRect.w - 14f, setMotionRect.centerY, save.reducedMotion)
+
+        UiIcons.drawHighContrastIcon(shapes, setContrastRect.x + 26f, setContrastRect.centerY, if (save.highContrastSymbols) onColor else offColor, rowBg, scale = 0.88f)
+        UiIcons.drawToggleSwitch(shapes, setContrastRect.x + setContrastRect.w - 14f, setContrastRect.centerY, save.highContrastSymbols)
+
+        UiIcons.drawCloseIcon(shapes, setCloseXRect.centerX, setCloseXRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.86f)
         shapes.end()
 
         batch.begin()
         GameUiPrimitives.drawCenteredText(batch, font, layout, "SETTINGS", cardRect.centerX, settingsGeo.titleY, fontScaleFactor * UiTypography.TITLE_MODAL)
-        drawToggleText(batch, font, setMusicRect, "MUSIC", save.musicEnabled)
-        drawToggleText(batch, font, setSoundRect, "SOUND EFFECTS", save.soundEnabled)
-        drawToggleText(batch, font, setHapticsRect, "HAPTICS", save.hapticsEnabled)
-        drawToggleText(batch, font, setTrajRect, "TRAJECTORY STUB", save.trajectoryPreview)
-        drawToggleText(batch, font, setGhostRect, "GHOST LAST SHOT", save.ghostShotEnabled)
-        drawToggleText(batch, font, setAutoFfRect, "AUTO FAST-FWD AI", save.autoFastForwardAi)
-        drawToggleText(batch, font, setMotionRect, "REDUCED MOTION", save.reducedMotion)
-        drawToggleText(batch, font, setContrastRect, "HIGH CONTRAST", save.highContrastSymbols)
+        drawToggleLabel(batch, font, setMusicRect, "MUSIC")
+        drawToggleLabel(batch, font, setSoundRect, "SOUND EFFECTS")
+        drawToggleLabel(batch, font, setHapticsRect, "HAPTICS")
+        drawToggleLabel(batch, font, setTrajRect, "TRAJECTORY STUB")
+        drawToggleLabel(batch, font, setGhostRect, "GHOST LAST SHOT")
+        drawToggleLabel(batch, font, setAutoFfRect, "AUTO FAST-FWD AI")
+        drawToggleLabel(batch, font, setMotionRect, "REDUCED MOTION")
+        drawToggleLabel(batch, font, setContrastRect, "HIGH CONTRAST")
 
         GameUiPrimitives.drawCenteredText(batch, font, layout, "RESET PROGRESS", setResetRect.centerX, setResetRect.centerY, fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.ACCENT_DANGER)
         GameUiPrimitives.drawCenteredText(batch, font, layout, "DONE", setCloseRect.centerX, setCloseRect.centerY, fontScaleFactor * UiTypography.CTA_PRIMARY, GameUiPalette.BG_CANVAS)
@@ -1285,13 +1454,8 @@ class CraterHudAndModals(
         )
     }
 
-    private fun drawToggleText(batch: SpriteBatch, font: BitmapFont, rect: HitRect, label: String, on: Boolean) {
-        GameUiPrimitives.drawLeftText(batch, font, layout, label, rect.x + 16f, rect.centerY, fontScaleFactor * UiTypography.ROW_LABEL, GameUiPalette.TEXT_PRIMARY)
-        GameUiPrimitives.drawRightText(
-            batch, font, layout, if (on) "ON" else "OFF",
-            rect.x + rect.w - 16f, rect.centerY, fontScaleFactor * UiTypography.ROW_VALUE,
-            if (on) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.TEXT_SECONDARY,
-        )
+    private fun drawToggleLabel(batch: SpriteBatch, font: BitmapFont, rect: HitRect, label: String) {
+        GameUiPrimitives.drawLeftText(batch, font, layout, label, rect.x + 48f, rect.centerY, fontScaleFactor * UiTypography.ROW_LABEL, GameUiPalette.TEXT_PRIMARY)
     }
 
     private fun renderResetConfirm(batch: SpriteBatch, shapes: ShapeRenderer, font: BitmapFont, worldW: Float, worldH: Float) {
@@ -1321,15 +1485,18 @@ class CraterHudAndModals(
         modalPrimaryRect.set(aboutGeo.rate)
         modalSecondaryRect.set(aboutGeo.privacy)
         modalTertiaryRect.set(aboutGeo.close)
+        aboutCloseXRect.set(aboutGeo.closeX)
 
         val cx = cardRect.centerX
         val trust = aboutGeo.trustPill
 
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         GameUiPrimitives.drawRoundedRectFilled(shapes, trust.x, trust.y, trust.w, trust.h, trust.h * 0.5f, GameUiPalette.SURFACE_ELEVATED)
+        GameUiPrimitives.drawButtonFilled(shapes, aboutCloseXRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, modalPrimaryRect, GameUiPalette.ACCENT_WARN, GameUiPalette.BORDER_SUBTLE, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, modalSecondaryRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 10f)
         GameUiPrimitives.drawButtonFilled(shapes, modalTertiaryRect, GameUiPalette.ACCENT_PRIMARY, GameUiPalette.TEXT_PRIMARY, 10f)
+        UiIcons.drawCloseIcon(shapes, aboutCloseXRect.centerX, aboutCloseXRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.86f)
         shapes.end()
 
         batch.begin()

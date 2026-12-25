@@ -1,0 +1,501 @@
+package com.happypuppy.cratercommand.ui
+
+import com.badlogic.gdx.graphics.Color
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Zero-allocation ShapeRenderer vector iconography for Crater Command HUD,
+ * command rail, campaign stars, settings rows, and modal utility buttons.
+ *
+ * Caller must have an active ShapeRenderer.begin(ShapeType.Filled) pass
+ * (with GameUiPrimitives.enableAlphaBlend() already called).
+ */
+object UiIcons {
+    private const val DEG_TO_RAD = (PI / 180.0).toFloat()
+
+    // Precomputed 8-tooth gear unit vectors (zero per-frame trig)
+    private val GEAR_COS = FloatArray(8) { i -> cos(i * 45.0 * PI / 180.0).toFloat() }
+    private val GEAR_SIN = FloatArray(8) { i -> sin(i * 45.0 * PI / 180.0).toFloat() }
+
+    // Precomputed 5-point star unit vectors (10 alternating outer/inner vertices)
+    private val STAR_COS = FloatArray(10) { i -> cos((90.0 + i * 36.0) * PI / 180.0).toFloat() }
+    private val STAR_SIN = FloatArray(10) { i -> sin((90.0 + i * 36.0) * PI / 180.0).toFloat() }
+
+    fun drawPauseIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        val barW = 5.2f * scale
+        val barH = 18.0f * scale
+        val gap = 6.0f * scale
+        val corner = 1.8f * scale
+        val bottomY = cy - barH * 0.5f
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - gap * 0.5f - barW, bottomY, barW, barH, corner, color)
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx + gap * 0.5f, bottomY, barW, barH, corner, color)
+    }
+
+    /**
+     * Fast-forward double play triangle icon.
+     */
+    fun drawFastForwardIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        val halfH = 8.2f * scale
+        val triW = 8.6f * scale
+        shapes.color = color
+        val x1 = cx - triW * 0.92f
+        shapes.triangle(x1, cy - halfH, x1, cy + halfH, x1 + triW, cy)
+        val x2 = cx + 0.4f * scale
+        shapes.triangle(x2, cy - halfH, x2, cy + halfH, x2 + triW, cy)
+    }
+
+    /**
+     * Camera viewfinder icon (auto camera) or expand/fit-frame corners icon (manual camera mode).
+     */
+    fun drawCameraOrFitIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        fitMode: Boolean,
+        scale: Float = 1f,
+    ) {
+        shapes.color = color
+        if (fitMode) {
+            // Four outward corner brackets suggesting "fit full battlefield"
+            val o = 10.5f * scale
+            val len = 6.2f * scale
+            val t = 2.6f * scale
+            // Top-left
+            shapes.rect(cx - o, cy + o - t, len, t)
+            shapes.rect(cx - o, cy + o - len, t, len)
+            // Top-right
+            shapes.rect(cx + o - len, cy + o - t, len, t)
+            shapes.rect(cx + o - t, cy + o - len, t, len)
+            // Bottom-left
+            shapes.rect(cx - o, cy - o, len, t)
+            shapes.rect(cx - o, cy - o, t, len)
+            // Bottom-right
+            shapes.rect(cx + o - len, cy - o, len, t)
+            shapes.rect(cx + o - t, cy - o, t, len)
+            // Inner center dot
+            shapes.rect(cx - 2.6f * scale, cy - 2.6f * scale, 5.2f * scale, 5.2f * scale)
+        } else {
+            // Crisp camera body + top bump + lens cutout
+            GameUiPrimitives.drawRoundedRectFilled(
+                shapes, cx - 11.2f * scale, cy - 7.4f * scale, 22.4f * scale, 14.0f * scale, 2.4f * scale, color,
+            )
+            drawQuad(
+                shapes,
+                cx - 5.2f * scale, cy + 6.4f * scale,
+                cx - 3.4f * scale, cy + 9.8f * scale,
+                cx + 3.4f * scale, cy + 9.8f * scale,
+                cx + 5.2f * scale, cy + 6.4f * scale,
+            )
+            shapes.color = bgCutout
+            shapes.circle(cx, cy - 0.6f * scale, 4.8f * scale, 16)
+            shapes.color = color
+            shapes.circle(cx, cy - 0.6f * scale, 2.4f * scale, 12)
+        }
+    }
+
+    fun drawLeftArrowIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        shapes.color = color
+        val thick = 3.2f * scale
+        val leftX = cx - 9.0f * scale
+        val rightX = cx + 9.4f * scale
+        drawThickLine(shapes, leftX + 2.0f * scale, cy, rightX, cy, thick)
+        drawThickLine(shapes, leftX, cy, cx - 1.0f * scale, cy + 7.6f * scale, thick)
+        drawThickLine(shapes, leftX, cy, cx - 1.0f * scale, cy - 7.6f * scale, thick)
+        shapes.circle(leftX, cy, thick * 0.5f, 8)
+        shapes.circle(rightX, cy, thick * 0.5f, 8)
+        shapes.circle(cx - 1.0f * scale, cy + 7.6f * scale, thick * 0.5f, 8)
+        shapes.circle(cx - 1.0f * scale, cy - 7.6f * scale, thick * 0.5f, 8)
+    }
+
+    fun drawRightArrowIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        shapes.color = color
+        val thick = 3.2f * scale
+        val leftX = cx - 9.4f * scale
+        val rightX = cx + 9.0f * scale
+        drawThickLine(shapes, leftX, cy, rightX - 2.0f * scale, cy, thick)
+        drawThickLine(shapes, rightX, cy, cx + 1.0f * scale, cy + 7.6f * scale, thick)
+        drawThickLine(shapes, rightX, cy, cx + 1.0f * scale, cy - 7.6f * scale, thick)
+        shapes.circle(leftX, cy, thick * 0.5f, 8)
+        shapes.circle(rightX, cy, thick * 0.5f, 8)
+        shapes.circle(cx + 1.0f * scale, cy + 7.6f * scale, thick * 0.5f, 8)
+        shapes.circle(cx + 1.0f * scale, cy - 7.6f * scale, thick * 0.5f, 8)
+    }
+
+    /**
+     * Compact double chevron wind-direction indicator (replaces ASCII ">>" and "<<").
+     */
+    fun drawWindChevronIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        pointRight: Boolean,
+        color: Color,
+        scale: Float = 1f,
+    ) {
+        shapes.color = color
+        val dir = if (pointRight) 1f else -1f
+        val hw = 3.4f * scale
+        val hh = 5.4f * scale
+        val thick = 2.4f * scale
+        for (i in 0 until 2) {
+            val ox = cx + (i - 0.5f) * 6.4f * scale
+            val tipX = ox + dir * hw
+            val tailX = ox - dir * hw
+            drawThickLine(shapes, tailX, cy + hh, tipX, cy, thick)
+            drawThickLine(shapes, tailX, cy - hh, tipX, cy, thick)
+            shapes.circle(tipX, cy, thick * 0.5f, 8)
+        }
+    }
+
+    fun drawBackArrowIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        drawLeftArrowIcon(shapes, cx, cy, color, scale)
+    }
+
+    fun drawCloseIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        shapes.color = color
+        val d = 8.0f * scale
+        val thick = 3.2f * scale
+        drawThickLine(shapes, cx - d, cy - d, cx + d, cy + d, thick)
+        drawThickLine(shapes, cx - d, cy + d, cx + d, cy - d, thick)
+        shapes.circle(cx - d, cy - d, thick * 0.5f, 8)
+        shapes.circle(cx + d, cy + d, thick * 0.5f, 8)
+        shapes.circle(cx - d, cy + d, thick * 0.5f, 8)
+        shapes.circle(cx + d, cy - d, thick * 0.5f, 8)
+    }
+
+    fun drawSettingsGearIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, bgCutout: Color, scale: Float = 1f) {
+        shapes.color = color
+        val innerR = 7.4f * scale
+        val outerR = 12.6f * scale
+        val halfW = 2.4f * scale
+        for (i in 0 until 8) {
+            val ux = GEAR_COS[i]
+            val uy = GEAR_SIN[i]
+            val px = -uy * halfW
+            val py = ux * halfW
+            val x1 = cx + ux * innerR
+            val y1 = cy + uy * innerR
+            val x2 = cx + ux * outerR
+            val y2 = cy + uy * outerR
+            drawQuad(
+                shapes,
+                x1 - px, y1 - py,
+                x1 + px, y1 + py,
+                x2 + px * 0.82f, y2 + py * 0.82f,
+                x2 - px * 0.82f, y2 - py * 0.82f,
+            )
+        }
+        shapes.circle(cx, cy, 9.2f * scale, 22)
+        shapes.color = bgCutout
+        shapes.circle(cx, cy, 4.3f * scale, 16)
+    }
+
+    fun drawInfoIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, bgCutout: Color, scale: Float = 1f) {
+        shapes.color = color
+        shapes.circle(cx, cy, 12.2f * scale, 24)
+        shapes.color = bgCutout
+        shapes.circle(cx, cy, 9.8f * scale, 22)
+
+        shapes.color = color
+        shapes.circle(cx, cy + 5.2f * scale, 1.85f * scale, 12)
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 1.65f * scale,
+            cy - 6.6f * scale,
+            3.3f * scale,
+            8.8f * scale,
+            1.4f * scale,
+            color,
+        )
+    }
+
+    fun drawRestartIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        val rMid = 10.2f * scale
+        val halfThick = 2.1f * scale
+        shapes.color = color
+        drawArcStroke(shapes, cx, cy, rMid - halfThick, rMid + halfThick, startDeg = -20f, endDeg = -310f, segments = 22)
+        drawClockwiseArrowhead(shapes, cx, cy, rMid, angleDeg = 50f, tipLen = 6.8f * scale, backLen = 1.6f * scale, barbHalfW = 5.6f * scale)
+    }
+
+    fun drawHomeIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, bgCutout: Color, scale: Float = 1f) {
+        shapes.color = color
+        shapes.triangle(
+            cx - 13.5f * scale, cy + 0.5f * scale,
+            cx + 13.5f * scale, cy + 0.5f * scale,
+            cx, cy + 12.2f * scale,
+        )
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 9.6f * scale,
+            cy - 11.2f * scale,
+            19.2f * scale,
+            12.8f * scale,
+            2.0f * scale,
+            color,
+        )
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 3.2f * scale,
+            cy - 11.4f * scale,
+            6.4f * scale,
+            7.8f * scale,
+            1.4f * scale,
+            bgCutout,
+        )
+    }
+
+    /**
+     * Filled or hollow 5-point star icon (replaces ASCII "*"/"-" on campaign tiles and victory modal).
+     */
+    fun drawStarIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color? = null,
+        scale: Float = 1f,
+    ) {
+        val rOut = 11.6f * scale
+        val rIn = 5.0f * scale
+        shapes.color = color
+        drawStarShape(shapes, cx, cy, rOut, rIn)
+        if (bgCutout != null) {
+            shapes.color = bgCutout
+            drawStarShape(shapes, cx, cy, rOut * 0.64f, rIn * 0.58f)
+        }
+    }
+
+    private fun drawStarShape(shapes: ShapeRenderer, cx: Float, cy: Float, rOut: Float, rIn: Float) {
+        for (i in 0 until 10) {
+            val next = (i + 1) % 10
+            val r1 = if (i % 2 == 0) rOut else rIn
+            val r2 = if (next % 2 == 0) rOut else rIn
+            shapes.triangle(
+                cx, cy,
+                cx + STAR_COS[i] * r1, cy + STAR_SIN[i] * r1,
+                cx + STAR_COS[next] * r2, cy + STAR_SIN[next] * r2,
+            )
+        }
+    }
+
+    fun drawSpeakerIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, muted: Boolean, scale: Float = 1f) {
+        shapes.color = color
+        shapes.rect(cx - 8.5f * scale, cy - 3.6f * scale, 4.2f * scale, 7.2f * scale)
+        drawQuad(
+            shapes,
+            cx - 4.6f * scale, cy - 3.6f * scale,
+            cx + 1.0f * scale, cy - 8.2f * scale,
+            cx + 1.0f * scale, cy + 8.2f * scale,
+            cx - 4.6f * scale, cy + 3.6f * scale,
+        )
+        if (!muted) {
+            drawArcStroke(shapes, cx + 1.6f * scale, cy, 3.2f * scale, 5.0f * scale, startDeg = 48f, endDeg = -48f, segments = 8)
+            drawArcStroke(shapes, cx + 1.6f * scale, cy, 6.8f * scale, 8.6f * scale, startDeg = 52f, endDeg = -52f, segments = 10)
+        } else {
+            drawThickLine(shapes, cx + 3.6f * scale, cy - 4.0f * scale, cx + 9.6f * scale, cy + 4.0f * scale, 2.2f * scale)
+            drawThickLine(shapes, cx + 3.6f * scale, cy + 4.0f * scale, cx + 9.6f * scale, cy - 4.0f * scale, 2.2f * scale)
+        }
+    }
+
+    fun drawMusicNoteIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, muted: Boolean, scale: Float = 1f) {
+        shapes.color = color
+        shapes.circle(cx - 5.2f * scale, cy - 5.2f * scale, 3.0f * scale, 12)
+        shapes.circle(cx + 4.4f * scale, cy - 3.8f * scale, 3.0f * scale, 12)
+        shapes.rect(cx - 3.2f * scale, cy - 5.2f * scale, 2.2f * scale, 12.2f * scale)
+        shapes.rect(cx + 6.4f * scale, cy - 3.8f * scale, 2.2f * scale, 12.6f * scale)
+        drawQuad(
+            shapes,
+            cx - 3.2f * scale, cy + 7.0f * scale,
+            cx + 8.6f * scale, cy + 9.2f * scale,
+            cx + 8.6f * scale, cy + 6.4f * scale,
+            cx - 3.2f * scale, cy + 4.2f * scale,
+        )
+        if (muted) {
+            drawThickLine(shapes, cx - 9.0f * scale, cy - 8.0f * scale, cx + 9.0f * scale, cy + 8.5f * scale, 2.4f * scale)
+        }
+    }
+
+    fun drawHapticsIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, bgCutout: Color, muted: Boolean, scale: Float = 1f) {
+        shapes.color = color
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - 4.6f * scale, cy - 8.2f * scale, 9.2f * scale, 16.4f * scale, 2.0f * scale, color)
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - 3.0f * scale, cy - 5.4f * scale, 6.0f * scale, 10.8f * scale, 1.0f * scale, bgCutout)
+        shapes.color = color
+        if (!muted) {
+            shapes.rect(cx - 7.8f * scale, cy - 5.2f * scale, 1.8f * scale, 10.4f * scale)
+            shapes.rect(cx + 6.0f * scale, cy - 5.2f * scale, 1.8f * scale, 10.4f * scale)
+            shapes.rect(cx - 10.6f * scale, cy - 2.8f * scale, 1.6f * scale, 5.6f * scale)
+            shapes.rect(cx + 9.0f * scale, cy - 2.8f * scale, 1.6f * scale, 5.6f * scale)
+        } else {
+            drawThickLine(shapes, cx - 8.8f * scale, cy - 7.8f * scale, cx + 8.8f * scale, cy + 7.8f * scale, 2.3f * scale)
+        }
+    }
+
+    fun drawMotionIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, reduced: Boolean, scale: Float = 1f) {
+        shapes.color = color
+        val r = 5.4f * scale
+        shapes.triangle(cx + 3.0f * scale, cy + r, cx + 3.0f * scale + r, cy, cx + 3.0f * scale, cy - r)
+        shapes.triangle(cx + 3.0f * scale, cy + r, cx + 3.0f * scale - r, cy, cx + 3.0f * scale, cy - r)
+        if (!reduced) {
+            shapes.rect(cx - 9.4f * scale, cy + 3.2f * scale, 6.6f * scale, 2.0f * scale)
+            shapes.rect(cx - 10.8f * scale, cy - 1.0f * scale, 7.6f * scale, 2.0f * scale)
+            shapes.rect(cx - 8.4f * scale, cy - 5.2f * scale, 5.6f * scale, 2.0f * scale)
+        } else {
+            shapes.rect(cx - 9.2f * scale, cy - 1.0f * scale, 5.8f * scale, 2.0f * scale)
+        }
+    }
+
+    /**
+     * High-contrast split circle icon (left half filled, right half hollow).
+     */
+    fun drawHighContrastIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, bgCutout: Color, scale: Float = 1f) {
+        val rOut = 9.8f * scale
+        val rIn = 7.2f * scale
+        shapes.color = color
+        shapes.circle(cx, cy, rOut, 24)
+        shapes.color = bgCutout
+        shapes.circle(cx, cy, rIn, 22)
+        // Fill left semicircle
+        shapes.color = color
+        shapes.arc(cx, cy, rIn + 0.4f * scale, 90f, 180f, 14)
+    }
+
+    /**
+     * Trajectory dotted arc icon for Trajectory Stub setting row.
+     */
+    fun drawTrajectoryIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, muted: Boolean, scale: Float = 1f) {
+        shapes.color = color
+        // Three parabolic arc dots rising and curving right
+        shapes.circle(cx - 7.8f * scale, cy - 4.4f * scale, 2.2f * scale, 10)
+        shapes.circle(cx - 2.4f * scale, cy + 2.8f * scale, 2.2f * scale, 10)
+        shapes.circle(cx + 4.4f * scale, cy + 4.4f * scale, 2.2f * scale, 10)
+        shapes.circle(cx + 8.6f * scale, cy - 0.6f * scale, 1.8f * scale, 10)
+        if (muted) {
+            drawThickLine(shapes, cx - 9.0f * scale, cy - 7.8f * scale, cx + 9.0f * scale, cy + 7.8f * scale, 2.2f * scale)
+        }
+    }
+
+    /**
+     * Ghost last-shot icon (hollow ring + subtle trailing arc).
+     */
+    fun drawGhostArcIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, bgCutout: Color, muted: Boolean, scale: Float = 1f) {
+        shapes.color = color
+        drawArcStroke(shapes, cx + 2.0f * scale, cy - 8.5f * scale, 9.6f * scale, 11.8f * scale, startDeg = 148f, endDeg = 42f, segments = 12)
+        shapes.circle(cx + 2.0f * scale, cy + 2.0f * scale, 3.6f * scale, 12)
+        shapes.color = bgCutout
+        shapes.circle(cx + 2.0f * scale, cy + 2.0f * scale, 1.8f * scale, 10)
+        if (muted) {
+            shapes.color = color
+            drawThickLine(shapes, cx - 9.0f * scale, cy - 7.8f * scale, cx + 9.0f * scale, cy + 7.8f * scale, 2.2f * scale)
+        }
+    }
+
+    /**
+     * Pill toggle switch (replaces ON/OFF text labels on boolean setting rows).
+     */
+    fun drawToggleSwitch(
+        shapes: ShapeRenderer,
+        rightX: Float,
+        cy: Float,
+        enabled: Boolean,
+        activeColor: Color = GameUiPalette.ACCENT_PRIMARY,
+    ) {
+        val w = 48f
+        val h = 26f
+        val x = rightX - w
+        val y = cy - h * 0.5f
+        val trackColor = if (enabled) activeColor else GameUiPalette.BORDER_SUBTLE
+        GameUiPrimitives.drawRoundedRectFilled(shapes, x, y, w, h, h * 0.5f, trackColor)
+
+        val thumbR = 9.5f
+        val thumbCx = if (enabled) x + w - h * 0.5f else x + h * 0.5f
+        shapes.color = if (enabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+        shapes.circle(thumbCx, cy, thumbR, 18)
+    }
+
+    private fun drawArcStroke(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        rIn: Float,
+        rOut: Float,
+        startDeg: Float,
+        endDeg: Float,
+        segments: Int,
+    ) {
+        val step = (endDeg - startDeg) / segments
+        var prevRad = startDeg * DEG_TO_RAD
+        var prevCos = cos(prevRad)
+        var prevSin = sin(prevRad)
+        for (i in 1..segments) {
+            val nextRad = (startDeg + step * i) * DEG_TO_RAD
+            val nextCos = cos(nextRad)
+            val nextSin = sin(nextRad)
+            drawQuad(
+                shapes,
+                cx + prevCos * rIn, cy + prevSin * rIn,
+                cx + prevCos * rOut, cy + prevSin * rOut,
+                cx + nextCos * rOut, cy + nextSin * rOut,
+                cx + nextCos * rIn, cy + nextSin * rIn,
+            )
+            prevCos = nextCos
+            prevSin = nextSin
+        }
+    }
+
+    private fun drawClockwiseArrowhead(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        rMid: Float,
+        angleDeg: Float,
+        tipLen: Float,
+        backLen: Float,
+        barbHalfW: Float,
+    ) {
+        val rad = angleDeg * DEG_TO_RAD
+        val ux = cos(rad)
+        val uy = sin(rad)
+        val tx = uy
+        val ty = -ux
+        val ax = cx + ux * rMid
+        val ay = cy + uy * rMid
+        shapes.triangle(
+            ax + tx * tipLen, ay + ty * tipLen,
+            ax - tx * backLen + ux * barbHalfW, ay - ty * backLen + uy * barbHalfW,
+            ax - tx * backLen - ux * barbHalfW, ay - ty * backLen - uy * barbHalfW,
+        )
+    }
+
+    private fun drawThickLine(shapes: ShapeRenderer, x1: Float, y1: Float, x2: Float, y2: Float, thickness: Float) {
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val len = sqrt(dx * dx + dy * dy)
+        if (len < 1e-4f) return
+        val nx = -dy / len * (thickness * 0.5f)
+        val ny = dx / len * (thickness * 0.5f)
+        drawQuad(
+            shapes,
+            x1 - nx, y1 - ny,
+            x1 + nx, y1 + ny,
+            x2 + nx, y2 + ny,
+            x2 - nx, y2 - ny,
+        )
+    }
+
+    private fun drawQuad(
+        shapes: ShapeRenderer,
+        x1: Float, y1: Float,
+        x2: Float, y2: Float,
+        x3: Float, y3: Float,
+        x4: Float, y4: Float,
+    ) {
+        shapes.triangle(x1, y1, x2, y2, x3, y3)
+        shapes.triangle(x1, y1, x3, y3, x4, y4)
+    }
+}
