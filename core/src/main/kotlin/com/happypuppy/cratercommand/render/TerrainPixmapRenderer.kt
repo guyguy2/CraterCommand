@@ -1,7 +1,10 @@
 package com.happypuppy.cratercommand.render
 
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.TextureData
 import com.happypuppy.cratercommand.sim.Biome
 import com.happypuppy.cratercommand.sim.TerrainField
 import kotlin.math.PI
@@ -22,8 +25,38 @@ class TerrainPixmapRenderer {
     private val pixmap = Pixmap(TerrainField.GRID_W, TerrainField.GRID_H, Pixmap.Format.RGBA8888).apply {
         blending = Pixmap.Blending.None
     }
-    val texture: Texture = Texture(pixmap).apply {
+    private val textureData = ManagedPixmapTextureData(pixmap)
+    val texture: Texture = Texture(textureData).apply {
         setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+    }
+
+    /**
+     * Re-applies Nearest filtering and reloads the managed Pixmap texture on resume so terrain
+     * remains intact across Android EGL context recreation or surface restoration.
+     */
+    fun onResume() {
+        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+        texture.load(textureData)
+    }
+
+    /**
+     * Uploads updated terrain pixels directly to the live GL texture via glTexSubImage2D.
+     * Unlike [Texture.draw], this works on our managed Pixmap texture because [textureData]
+     * retains ownership of the same up-to-date [pixmap] across GL context reloads.
+     */
+    private fun uploadPixmap() {
+        texture.bind()
+        Gdx.gl.glTexSubImage2D(
+            GL20.GL_TEXTURE_2D,
+            0,
+            0,
+            0,
+            pixmap.width,
+            pixmap.height,
+            pixmap.glFormat,
+            pixmap.glType,
+            pixmap.pixels,
+        )
     }
 
     // Precomputed organic strata vertical warp per column (zero trig inside pixel loop)
@@ -66,7 +99,7 @@ class TerrainPixmapRenderer {
             }
         }
 
-        texture.draw(pixmap, 0, 0)
+        uploadPixmap()
         terrain.clearDirty()
     }
 
@@ -338,4 +371,26 @@ class TerrainPixmapRenderer {
         texture.dispose()
         pixmap.dispose()
     }
+}
+
+/**
+ * Managed Pixmap-backed [TextureData] so libGDX tracks the destructible terrain texture in
+ * `Texture.managedTextures` and re-uploads [pixmap] automatically on Android GL context loss.
+ */
+internal class ManagedPixmapTextureData(
+    private val pixmap: Pixmap,
+) : TextureData {
+    override fun getType(): TextureData.TextureDataType = TextureData.TextureDataType.Pixmap
+    override fun isPrepared(): Boolean = true
+    override fun prepare() = Unit
+    override fun consumePixmap(): Pixmap = pixmap
+    override fun disposePixmap(): Boolean = false
+    override fun consumeCustomData(target: Int) {
+        throw UnsupportedOperationException("Pixmap TextureData does not use custom GL upload")
+    }
+    override fun getWidth(): Int = pixmap.width
+    override fun getHeight(): Int = pixmap.height
+    override fun getFormat(): Pixmap.Format = pixmap.format
+    override fun useMipMaps(): Boolean = false
+    override fun isManaged(): Boolean = true
 }

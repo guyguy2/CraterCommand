@@ -96,6 +96,7 @@ class CraterHudAndModals(
     private var cachedW = -1f
     private var cachedH = -1f
     private var cachedSafeTop = -1f
+    private var cachedSafeBottom = -1f
     private var cachedSafeLeft = -1f
     private var cachedSafeRight = -1f
     private var titleGeo = CraterUiLayout.title(960f, 540f)
@@ -115,29 +116,31 @@ class CraterHudAndModals(
         worldW: Float,
         worldH: Float,
         safeTop: Float,
+        safeBottom: Float,
         safeLeft: Float,
         safeRight: Float,
     ) {
-        if (worldW != cachedW || worldH != cachedH) {
+        if (worldW != cachedW || worldH != cachedH ||
+            safeTop != cachedSafeTop || safeBottom != cachedSafeBottom ||
+            safeLeft != cachedSafeLeft || safeRight != cachedSafeRight
+        ) {
             cachedW = worldW
             cachedH = worldH
-            titleGeo = CraterUiLayout.title(worldW, worldH)
-            settingsGeo = CraterUiLayout.settings(worldW, worldH)
-            aboutGeo = CraterUiLayout.about(worldW, worldH)
-            resetGeo = CraterUiLayout.resetConfirm(worldW, worldH)
-            pauseGeo = CraterUiLayout.pause(worldW, worldH)
-            passGeo = CraterUiLayout.passCurtain(worldW, worldH)
-            campaignGeo = CraterUiLayout.campaign(worldW, worldH)
-            setupGeo = CraterUiLayout.matchSetup(worldW, worldH)
-            shopGeo = CraterUiLayout.armoryShop(worldW, worldH)
-            roundGeo = CraterUiLayout.roundSummary(worldW, worldH)
-            matchOverGeo = CraterUiLayout.matchOver(worldW, worldH)
-            cachedSafeTop = -1f
-        }
-        if (safeTop != cachedSafeTop || safeLeft != cachedSafeLeft || safeRight != cachedSafeRight) {
             cachedSafeTop = safeTop
+            cachedSafeBottom = safeBottom
             cachedSafeLeft = safeLeft
             cachedSafeRight = safeRight
+            titleGeo = CraterUiLayout.title(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            settingsGeo = CraterUiLayout.settings(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            aboutGeo = CraterUiLayout.about(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            resetGeo = CraterUiLayout.resetConfirm(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            pauseGeo = CraterUiLayout.pause(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            passGeo = CraterUiLayout.passCurtain(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            campaignGeo = CraterUiLayout.campaign(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            setupGeo = CraterUiLayout.matchSetup(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            shopGeo = CraterUiLayout.armoryShop(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            roundGeo = CraterUiLayout.roundSummary(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
+            matchOverGeo = CraterUiLayout.matchOver(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
             topHudGeo = CraterUiLayout.topHud(worldW, worldH, safeTop, safeLeft, safeRight)
         }
     }
@@ -192,7 +195,7 @@ class CraterHudAndModals(
 
     // Shop rects
     private val shopTabRects = Array(5) { HitRect() }
-    private val shopItemRects = Array(8) { HitRect() }
+    private val shopItemRects = Array(10) { HitRect() }
     private val shopAutoEquipRect = HitRect()
     private val shopReadyRect = HitRect()
 
@@ -326,7 +329,7 @@ class CraterHudAndModals(
         safeLeft: Float = 0f,
         safeRight: Float = 0f,
     ) {
-        ensureLayouts(worldW, worldH, safeTop, safeLeft, safeRight)
+        ensureLayouts(worldW, worldH, safeTop, safeBottom, safeLeft, safeRight)
         when {
             resetConfirmOpen -> renderResetConfirm(batch, shapes, font, worldW, worldH)
             aboutOpen -> renderAbout(batch, shapes, font, worldW, worldH)
@@ -352,6 +355,7 @@ class CraterHudAndModals(
         uiY: Float,
         engine: CraterEngine,
         input: CraterInputController,
+        maxUnlockedStage: Int = CampaignCatalog.stages.size,
     ): HudAction? {
         if (resetConfirmOpen) {
             if (modalPrimaryRect.contains(uiX, uiY)) return HudAction.CancelResetProgress
@@ -384,8 +388,12 @@ class CraterHudAndModals(
         if (campaignOpen) {
             for (i in 0 until 15) {
                 if (stageRects[i].contains(uiX, uiY)) {
-                    selectedCampaignStage = i + 1
-                    return HudAction.LaunchCampaignStage(i + 1)
+                    val stageNum = i + 1
+                    if (!CampaignCatalog.isStageUnlocked(stageNum, maxUnlockedStage)) {
+                        return null
+                    }
+                    selectedCampaignStage = stageNum
+                    return HudAction.LaunchCampaignStage(stageNum)
                 }
             }
             if (modalSecondaryRect.contains(uiX, uiY)) return HudAction.CloseCampaign
@@ -451,9 +459,9 @@ class CraterHudAndModals(
                 if (shopReadyRect.contains(uiX, uiY)) return HudAction.FinishShopTurn
 
                 if (selectedShopTab == ShopTab.DEFENSE_GEAR) {
-                    val gearList = OrdnanceCatalog.gear.take(8)
+                    val gearList = OrdnanceCatalog.gear
                     for (i in gearList.indices) {
-                        if (shopItemRects[i].contains(uiX, uiY)) {
+                        if (i < shopItemRects.size && shopItemRects[i].contains(uiX, uiY)) {
                             return HudAction.BuyGear(gearList[i].id)
                         }
                     }
@@ -509,7 +517,7 @@ class CraterHudAndModals(
     ) {
         val topBarH = topHudGeo.topBarH
         val topBarY = topHudGeo.topBarY
-        val railH = safeBottom + 66f
+        val railH = safeBottom + 72f
 
         pauseBtnRect.set(topHudGeo.pauseBtn)
         camBtnRect.set(topHudGeo.camBtn)
@@ -537,7 +545,7 @@ class CraterHudAndModals(
         // Active tank color chip & HP/Shield
         if (tank != null) {
             rgbToColor(tank.colorRgb, 1f, scratchColor)
-            GameUiPrimitives.drawRoundedRectFilled(shapes, safeLeft + 12f, topBarY + 11f, 14f, 28f, 4f, scratchColor)
+            GameUiPrimitives.drawRoundedRectFilled(shapes, safeLeft + 12f, topBarY + (topBarH - 32f) * 0.5f, 14f, 32f, 4f, scratchColor)
         }
 
         // Top-right HUD buttons (>= 48u height)
@@ -1015,12 +1023,22 @@ class CraterHudAndModals(
         )
         for (i in 0 until 15) {
             val st = CampaignCatalog.stages[i]
+            val unlocked = CampaignCatalog.isStageUnlocked(st.stageNumber, save.maxUnlockedStage)
             val r = stageRects[i]
             GameUiPrimitives.drawCenteredText(
                 batch, font, layout, "${st.stageNumber}. ${st.biome.label.split(' ')[0].uppercase()}",
                 r.centerX, r.centerY + 14f,
-                scale = fontScaleFactor * UiTypography.SUBTITLE, color = GameUiPalette.TEXT_PRIMARY,
+                scale = fontScaleFactor * UiTypography.SUBTITLE,
+                color = if (unlocked) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
             )
+            if (!unlocked) {
+                GameUiPrimitives.drawCenteredText(
+                    batch, font, layout, "LOCKED",
+                    r.centerX, r.centerY - 14f,
+                    scale = fontScaleFactor * UiTypography.BODY,
+                    color = GameUiPalette.TEXT_SECONDARY,
+                )
+            }
         }
         drawCenteredTextWithIconOffset(
             batch, font, "BACK", modalSecondaryRect,
@@ -1034,12 +1052,13 @@ class CraterHudAndModals(
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         for (i in 0 until 15) {
             val stars = save.campaignStars[i + 1] ?: 0
-            val unlocked = (i + 1) <= save.maxUnlockedStage
+            val unlocked = CampaignCatalog.isStageUnlocked(i + 1, save.maxUnlockedStage)
+            if (!unlocked) continue
             val r = stageRects[i]
-            val tileBg = when {
-                stars > 0 -> GameUiPalette.SURFACE_ELEVATED
-                unlocked -> scratchColor.set(0.118f, 0.161f, 0.231f, 1f)
-                else -> GameUiPalette.SURFACE_CARD
+            val tileBg = if (stars > 0) {
+                GameUiPalette.SURFACE_ELEVATED
+            } else {
+                scratchColor.set(0.118f, 0.161f, 0.231f, 1f)
             }
             val starY = r.centerY - 14f
             for (s in 0 until 3) {
@@ -1100,7 +1119,7 @@ class CraterHudAndModals(
         for (i in setupConfig.players.indices) {
             GameUiPrimitives.drawButtonFilled(shapes, slotRects[i], GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 8f)
             rgbToColor(setupConfig.players[i].colorRgb, 1f, scratchColor)
-            GameUiPrimitives.drawRoundedRectFilled(shapes, slotRects[i].x + 10f, slotRects[i].y + 10f, 14f, 28f, 4f, scratchColor)
+            GameUiPrimitives.drawRoundedRectFilled(shapes, slotRects[i].x + 8f, slotRects[i].y + 10f, 10f, slotRects[i].h - 20f, 4f, scratchColor)
         }
 
         GameUiPrimitives.drawButtonFilled(shapes, turnModeRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 8f)
@@ -1149,10 +1168,17 @@ class CraterHudAndModals(
         for (i in setupConfig.players.indices) {
             val slot = setupConfig.players[i]
             val role = if (slot.isHuman) "HUMAN" else "AI: ${slot.aiPersonality.label.uppercase()}"
+            val r = slotRects[i]
             GameUiPrimitives.drawLeftText(
-                batch, font, layout, "${slot.name}  [$role]",
-                slotRects[i].x + 34f, slotRects[i].centerY,
-                scale = fontScaleFactor * UiTypography.BUTTON_COMPACT, color = GameUiPalette.TEXT_PRIMARY,
+                batch, font, layout, slot.name,
+                r.x + 24f, r.y + r.h * 0.67f,
+                scale = fontScaleFactor * UiTypography.SUBTITLE, color = GameUiPalette.TEXT_PRIMARY,
+            )
+            GameUiPrimitives.drawLeftText(
+                batch, font, layout, role,
+                r.x + 24f, r.y + r.h * 0.30f,
+                scale = fontScaleFactor * UiTypography.BODY,
+                color = if (slot.isHuman) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
             )
         }
 
@@ -1302,16 +1328,16 @@ class CraterHudAndModals(
         for (i in tabs.indices) {
             shopTabRects[i].set(shopGeo.tabs[i])
         }
-        for (i in 0 until 8) {
+        for (i in shopGeo.items.indices) {
             shopItemRects[i].set(shopGeo.items[i])
         }
         shopAutoEquipRect.set(shopGeo.autoEquip)
         shopReadyRect.set(shopGeo.ready)
 
         val itemCount = if (selectedShopTab == ShopTab.DEFENSE_GEAR) {
-            OrdnanceCatalog.gear.size.coerceAtMost(8)
+            OrdnanceCatalog.gear.size.coerceAtMost(shopItemRects.size)
         } else {
-            OrdnanceCatalog.weaponsInTab(selectedShopTab).size.coerceAtMost(8)
+            OrdnanceCatalog.weaponsInTab(selectedShopTab).size.coerceAtMost(shopItemRects.size)
         }
 
         shapes.begin(ShapeRenderer.ShapeType.Filled)
@@ -1350,41 +1376,47 @@ class CraterHudAndModals(
         }
 
         if (selectedShopTab == ShopTab.DEFENSE_GEAR) {
-            val list = OrdnanceCatalog.gear.take(8)
+            val list = OrdnanceCatalog.gear
             for (i in list.indices) {
+                if (i >= shopItemRects.size) break
                 val g = list[i]
                 val rect = shopItemRects[i]
                 val price = engine.economy.priceOf(g.id, engine.config.freeMarketEnabled)
                 val owned = tank.gearOf(g.id)
-                sprites.iconForGear(g.id)?.let { ic -> batch.draw(ic, rect.x + 8f, rect.y + 22f, 40f, 40f) }
+                sprites.iconForGear(g.id)?.let { ic ->
+                    batch.draw(ic, rect.x + 8f, rect.y + (rect.h - 38f) * 0.5f, 38f, 38f)
+                }
                 val canAfford = tank.cash >= price
                 GameUiPrimitives.drawLeftText(
                     batch, font, layout, "${g.name} (x$owned)",
-                    rect.x + 56f, rect.y + 58f, fontScaleFactor * UiTypography.SHOP_ITEM_TITLE, GameUiPalette.TEXT_PRIMARY,
+                    rect.x + 54f, rect.y + shopGeo.itemTitleOffsetY, fontScaleFactor * UiTypography.SHOP_ITEM_TITLE, GameUiPalette.TEXT_PRIMARY,
                 )
                 GameUiPrimitives.drawLeftText(
                     batch, font, layout, "${formatCurrency(price)} / +${g.packCount} - ${UiTypography.compactShopGearSummary(g.id)}",
-                    rect.x + 56f, rect.y + 26f, fontScaleFactor * UiTypography.SHOP_ITEM_SUBTITLE,
+                    rect.x + 54f, rect.y + shopGeo.itemSubtitleOffsetY, fontScaleFactor * UiTypography.SHOP_ITEM_SUBTITLE,
                     if (canAfford) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.ACCENT_DANGER,
                 )
             }
         } else {
-            val list = OrdnanceCatalog.weaponsInTab(selectedShopTab).take(8)
+            val list = OrdnanceCatalog.weaponsInTab(selectedShopTab)
             for (i in list.indices) {
+                if (i >= shopItemRects.size) break
                 val w = list[i]
                 val rect = shopItemRects[i]
                 val price = engine.economy.priceOf(w.id, engine.config.freeMarketEnabled)
                 val ownedStr = if (w.infinite) "INF" else "x${tank.ammoOf(w.id)}"
-                sprites.iconForWeapon(w.id)?.let { ic -> batch.draw(ic, rect.x + 8f, rect.y + 22f, 40f, 40f) }
+                sprites.iconForWeapon(w.id)?.let { ic ->
+                    batch.draw(ic, rect.x + 8f, rect.y + (rect.h - 38f) * 0.5f, 38f, 38f)
+                }
                 val canAfford = tank.cash >= price
                 GameUiPrimitives.drawLeftText(
                     batch, font, layout, "${w.name} ($ownedStr)",
-                    rect.x + 56f, rect.y + 58f, fontScaleFactor * UiTypography.SHOP_ITEM_TITLE, GameUiPalette.TEXT_PRIMARY,
+                    rect.x + 54f, rect.y + shopGeo.itemTitleOffsetY, fontScaleFactor * UiTypography.SHOP_ITEM_TITLE, GameUiPalette.TEXT_PRIMARY,
                 )
                 val priceLabel = if (w.infinite) "FREE UNLIMITED" else "${formatCurrency(price)} / +${w.packCount}  DMG:${w.maxDamage}"
                 GameUiPrimitives.drawLeftText(
                     batch, font, layout, priceLabel,
-                    rect.x + 56f, rect.y + 26f, fontScaleFactor * UiTypography.SHOP_ITEM_SUBTITLE,
+                    rect.x + 54f, rect.y + shopGeo.itemSubtitleOffsetY, fontScaleFactor * UiTypography.SHOP_ITEM_SUBTITLE,
                     if (canAfford) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.ACCENT_DANGER,
                 )
             }

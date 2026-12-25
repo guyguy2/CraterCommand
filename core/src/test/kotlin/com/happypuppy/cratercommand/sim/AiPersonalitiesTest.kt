@@ -119,6 +119,83 @@ class AiPersonalitiesTest {
         assertEquals(WeaponId.SELF_UNBURY, plan.weaponId)
     }
 
+    @Test
+    fun overlordAndCalculatorLookaheadDoesNotMutateMirrorDomeOrTerrain() {
+        for (personality in listOf(AiPersonality.OVERLORD, AiPersonality.CALCULATOR)) {
+            val (terrain, aiTank, enemy) = setupTerrainAndPair(personality)
+            enemy.shieldType = ShieldType.MIRROR
+            enemy.shieldHp = 90
+            aiTank.weaponAmmo[WeaponId.DRILL_TORPEDO] = 2
+            val dirtBefore = terrain.countSlumpableDirt()
+
+            TankAiSystem.chooseShot(
+                aiTank, listOf(aiTank, enemy), terrain, 0f, 260f, 0.012f, WallMode.OPEN_SKY, WeatherFront.CLEAR, SplitMix64(99L),
+            )
+
+            assertEquals("$personality lookahead must not damage Mirror Dome", 90, enemy.shieldHp)
+            assertEquals("$personality lookahead must preserve Mirror Dome type", ShieldType.MIRROR, enemy.shieldType)
+            assertEquals("$personality lookahead must not carve terrain", dirtBefore, terrain.countSlumpableDirt())
+        }
+    }
+
+    @Test
+    fun directAndBracketAimingLeftProducesInBoundsPowerAndLandsNearTarget() {
+        for (personality in listOf(AiPersonality.DIRECT, AiPersonality.BRACKET)) {
+            val (terrain, _, _) = setupTerrainAndPair(personality)
+            val rightAi = TankState(
+                index = 1, name = "RightAI", isHuman = false,
+                aiPersonality = personality, resolvedAiPersonality = personality,
+                colorRgb = 0x22D3EE, symbol = TankSymbol.DIAMOND, x = 960f, y = 160f,
+            )
+            val leftEnemy = TankState(
+                index = 0, name = "LeftPlayer", isHuman = true,
+                aiPersonality = AiPersonality.ROOKIE, resolvedAiPersonality = AiPersonality.ROOKIE,
+                colorRgb = 0xFB7185, symbol = TankSymbol.CHEVRON, x = 220f, y = 160f,
+            )
+            val plan = TankAiSystem.chooseShot(
+                rightAi, listOf(leftEnemy, rightAi), terrain, 0f, 260f, 0.012f, WallMode.OPEN_SKY, WeatherFront.CLEAR, SplitMix64(42L),
+            )
+            assertTrue("$personality shooting left must aim left (${plan.angleDeg})", plan.angleDeg in 95..165)
+            assertTrue("$personality shooting left must not clamp to max power (${plan.power})", plan.power < 900)
+            val missDx = simulateImpactDx(rightAi, leftEnemy, plan.angleDeg, plan.power, terrain, 0f)
+            assertTrue("$personality shooting left should land near target (missDx=$missDx)", missDx < 220f)
+        }
+    }
+
+    @Test
+    fun bracketAiRecordsMissWhenShotGoesOutOfBounds() {
+        val engine = CraterEngine()
+        val cfg = MatchConfig(
+            players = listOf(
+                PlayerSlotConfig(0, "BRACKET", isHuman = false, aiPersonality = AiPersonality.BRACKET),
+                PlayerSlotConfig(1, "TARGET", isHuman = true),
+            ),
+            wallMode = WallMode.OPEN_SKY,
+            maxWind = 0f,
+            seed = 101L,
+        )
+        engine.startNewMatch(cfg)
+        val shooter = engine.tanks[0]
+        val target = engine.tanks[1]
+        // Launch a shell directly out of bounds to the right (OPEN_SKY OOB at x > WORLD_W + 640)
+        engine.projectiles.add(
+            ProjectileState(
+                id = 777,
+                ownerIndex = shooter.index,
+                weaponId = WeaponId.LIGHT_SHELL,
+                x = TerrainField.WORLD_W + 630f,
+                y = 400f,
+                vx = 400f,
+                vy = 0f,
+            )
+        )
+        repeat(10) { engine.stepFixed() }
+        assertTrue(
+            "Out-of-bounds shot by BRACKET AI must record miss delta",
+            shooter.aiLastMissDxByTarget.containsKey(target.index),
+        )
+    }
+
     private fun simulateImpactDx(
         shooter: TankState,
         target: TankState,

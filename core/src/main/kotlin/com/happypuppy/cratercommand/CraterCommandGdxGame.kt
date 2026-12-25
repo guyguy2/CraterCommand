@@ -120,7 +120,7 @@ class CraterCommandGdxGame(
                     return true
                 }
                 uiViewport.unproject(uiTouch.set(screenX.toFloat(), screenY.toFloat()))
-                val action = hud.handleTouchDown(uiTouch.x, uiTouch.y, engine, inputController)
+                val action = hud.handleTouchDown(uiTouch.x, uiTouch.y, engine, inputController, save.maxUnlockedStage)
                 if (action != null) {
                     handleHudAction(action)
                     return true
@@ -251,6 +251,8 @@ class CraterCommandGdxGame(
                     showGhostArc = save.ghostShotEnabled,
                     reducedMotion = reducedMotion,
                     isActivelyAiming = inputController.isActivelyAiming,
+                    highContrastSymbols = save.highContrastSymbols,
+                    safeTop = safeTop,
                 )
             }
 
@@ -315,6 +317,7 @@ class CraterCommandGdxGame(
     override fun resume() {
         if (!initialized) return
         systemReducedMotion = bridge.systemReducedMotionProvider()
+        battlefieldRenderer.onResume()
         inputController.reset()
     }
 
@@ -368,6 +371,7 @@ class CraterCommandGdxGame(
                 hud.campaignOpen = false
             }
             is HudAction.LaunchCampaignStage -> {
+                if (!CampaignCatalog.isStageUnlocked(action.stageNumber, save.maxUnlockedStage)) return
                 audio.playUiTap()
                 hud.campaignOpen = false
                 startMatch(CampaignCatalog.configForStage(action.stageNumber))

@@ -55,6 +55,8 @@ class CraterInputController(
 
     private var railTopY: Float = 84f
     private var hudBottomY: Float = 488f
+    private var gearElevated: Boolean = false
+    private var fuelElevated: Boolean = false
     private var viewW: Float = 960f
     private var viewH: Float = 540f
     private var lastLayoutKeyW: Float = -1f
@@ -134,6 +136,8 @@ class CraterInputController(
         )
         railTopY = rail.railTopY
         hudBottomY = rail.hudBottomY
+        gearElevated = rail.gearElevated
+        fuelElevated = rail.fuelElevated
         ammoRect.set(rail.ammo)
         guideRect.set(rail.guide)
         fuseRect.set(rail.fuse)
@@ -166,6 +170,26 @@ class CraterInputController(
         if (!inputEnabled || engine.phase != GamePhase.PLAYING) return false
         val tank = engine.activeTank()
         val humanActive = tank != null && tank.isHuman && tank.alive && engine.projectiles.isEmpty()
+
+        // Secondary elevated strip controls (narrow/cutout landscape when gear or fuel lifts above rail)
+        if (humanActive && !weaponDrawerOpen) {
+            when {
+                fuelElevated && tank.gearOf(GearId.DRIVE_FUEL) > 0 && driveLeftRect.contains(uiX, uiY) -> {
+                    if (engine.driveActiveTank(-1)) onTreadMove()
+                    return true
+                }
+                fuelElevated && tank.gearOf(GearId.DRIVE_FUEL) > 0 && driveRightRect.contains(uiX, uiY) -> {
+                    if (engine.driveActiveTank(+1)) onTreadMove()
+                    return true
+                }
+                gearElevated && tank.gearOf(GearId.HEAT_GUIDANCE) > 0 && guideRect.contains(uiX, uiY) -> {
+                    engine.toggleActiveGuidance(); onTapAudio(); return true
+                }
+                gearElevated && tank.gearOf(GearId.CONTACT_TRIGGER) > 0 && fuseRect.contains(uiX, uiY) -> {
+                    engine.toggleActiveContactFuse(); onTapAudio(); return true
+                }
+            }
+        }
 
         // Bottom command rail hit-tests
         if (uiY <= railTopY) {

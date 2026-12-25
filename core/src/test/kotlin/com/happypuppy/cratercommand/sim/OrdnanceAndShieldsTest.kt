@@ -170,7 +170,7 @@ class OrdnanceAndShieldsTest {
         enemy.shieldHp = 65
         p0.selectedWeapon = WeaponId.BEAM_CANNON
         engine.fireCurrentTank()
-        assertTrue("Beam Cannon must pierce standard Barrier Dome", enemy.hp < 100)
+        assertEquals("Beam Cannon must pierce standard Barrier Dome and deal exact 70 hull damage once", 30, enemy.hp)
 
         // Reset and give enemy Aegis Core -> stops laser beam
         enemy.hp = 100

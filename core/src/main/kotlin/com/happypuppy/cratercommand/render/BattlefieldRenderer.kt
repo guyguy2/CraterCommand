@@ -25,6 +25,7 @@ import com.happypuppy.cratercommand.sim.WeaponId
 import com.happypuppy.cratercommand.sim.WeatherFront
 import com.happypuppy.cratercommand.ui.GameUiPalette
 import com.happypuppy.cratercommand.ui.GameUiPrimitives
+import com.happypuppy.cratercommand.ui.UiIcons
 import com.happypuppy.cratercommand.ui.UiTypography
 import kotlin.math.PI
 import kotlin.math.abs
@@ -160,7 +161,7 @@ class BattlefieldRenderer(
             // If currently zoomed all the way out, zoom in gently so 1-finger panning moves smoothly right away
             if (!isZoomedIn(viewW, viewH)) {
                 val fitZoom = computeFitZoom(viewW, viewH)
-                cameraZoom = (fitZoom * ArenaSwipeLogic.MAP_MODE_INSPECT_ZOOM_RATIO).coerceIn(0.45f, fitZoom)
+                cameraZoom = (fitZoom * ArenaSwipeLogic.MAP_MODE_INSPECT_ZOOM_RATIO).coerceIn(minOf(0.45f, fitZoom), fitZoom)
                 if (activeTankX != null && activeTankY != null) {
                     cameraX = activeTankX
                     cameraY = activeTankY + 60f
@@ -181,16 +182,11 @@ class BattlefieldRenderer(
         }
     }
 
-    fun computeFitZoom(viewW: Float, viewH: Float): Float {
-        val zx = TerrainField.WORLD_W / viewW.coerceAtLeast(1f)
-        val zy = TerrainField.WORLD_H / viewH.coerceAtLeast(1f)
-        return zx.coerceIn(0.65f, max(zx, zy))
-    }
+    fun computeFitZoom(viewW: Float, viewH: Float): Float =
+        Companion.computeFitZoom(viewW, viewH)
 
-    private fun computeFitCenterY(viewH: Float, zoom: Float): Float {
-        val visibleH = viewH * zoom
-        return (visibleH * 0.38f).coerceIn(180f, TerrainField.WORLD_H * 0.5f)
-    }
+    private fun computeFitCenterY(viewH: Float, zoom: Float): Float =
+        Companion.computeFitCenterY(viewH, zoom)
 
     private fun clampCameraToWorld(viewW: Float, viewH: Float) {
         val halfVisW = viewW * cameraZoom * 0.5f
@@ -206,12 +202,16 @@ class BattlefieldRenderer(
     fun adjustCamera(deltaZoom: Float, deltaWorldX: Float, deltaWorldY: Float, viewW: Float, viewH: Float) {
         val fitZoom = computeFitZoom(viewW, viewH)
         if (deltaZoom != 0f) {
-            cameraZoom = (cameraZoom * deltaZoom).coerceIn(0.45f, fitZoom)
+            cameraZoom = (cameraZoom * deltaZoom).coerceIn(minOf(0.45f, fitZoom), fitZoom)
         }
         cameraX += deltaWorldX
         cameraY += deltaWorldY
         clampCameraToWorld(viewW, viewH)
         manualCameraView = isZoomedIn(viewW, viewH) || swipeMode == ArenaSwipeMode.PAN_MAP
+    }
+
+    fun onResume() {
+        terrainRenderer.onResume()
     }
 
     fun onSimEvents(events: List<SimEvent>, reducedMotion: Boolean) {
@@ -780,7 +780,7 @@ class BattlefieldRenderer(
             val proj = engine.projectiles.firstOrNull()
             val active = engine.activeTank()
             if (proj != null) {
-                targetZoom = (fitZoom * 0.94f).coerceIn(0.75f, fitZoom)
+                targetZoom = computeAutoFollowZoom(fitZoom)
                 val halfVisW = viewW * targetZoom * 0.5f
                 val minCamX = halfVisW.coerceAtMost(TerrainField.WORLD_W * 0.5f)
                 val maxCamX = (TerrainField.WORLD_W - halfVisW).coerceAtLeast(TerrainField.WORLD_W * 0.5f)
@@ -817,6 +817,9 @@ class BattlefieldRenderer(
         showGhostArc: Boolean,
         reducedMotion: Boolean,
         isActivelyAiming: Boolean = false,
+        highContrastSymbols: Boolean = false,
+        safeTop: Float = 0f,
+        topHudBarH: Float = 64f,
     ) {
         terrainRenderer.syncIfDirty(engine.terrain)
 
@@ -857,8 +860,15 @@ class BattlefieldRenderer(
         shapes.projectionMatrix = battleCamera.combined
         shapes.begin(ShapeRenderer.ShapeType.Filled)
 
-        drawWallModeBorders(shapes, engine.currentWallMode)
-        drawWindAndWeatherCues(shapes, engine, reducedMotion)
+        val unobstructedSkyTopY = computeUnobstructedSkyTopY(
+            cameraY = battleCamera.position.y,
+            viewH = viewH,
+            cameraZoom = battleCamera.zoom,
+            topHudBarH = topHudBarH,
+            safeTop = safeTop,
+        )
+        drawWallModeBorders(shapes, engine.currentWallMode, unobstructedSkyTopY)
+        drawWindAndWeatherCues(shapes, engine, reducedMotion, unobstructedSkyTopY)
 
         if (showGhostArc) {
             engine.activeTank()?.let { drawGhostArc(shapes, it) }
@@ -964,7 +974,7 @@ class BattlefieldRenderer(
 
         // Tank HP bars & Colorblind Symbols
         for (tank in engine.tanks) {
-            drawTankHudMarkers(shapes, tank, tank.index == engine.activeTankIndex)
+            drawTankHudMarkers(shapes, tank, tank.index == engine.activeTankIndex, highContrastSymbols)
         }
         shapes.end()
 
@@ -1205,7 +1215,7 @@ class BattlefieldRenderer(
         shapes.circle(mx + fx * 3f, my + fy * 3f, 5.5f * ratio, 10)
     }
 
-    private fun drawWallModeBorders(shapes: ShapeRenderer, mode: WallMode) {
+    private fun drawWallModeBorders(shapes: ShapeRenderer, mode: WallMode, unobstructedSkyTopY: Float) {
         if (mode == WallMode.OPEN_SKY) return
         val hex = mode.accentHex.removePrefix("#")
         val rgb = hex.toInt(16)
@@ -1224,21 +1234,42 @@ class BattlefieldRenderer(
         shapes.rect(w - 4f, 0f, 4f, h)
         if (mode != WallMode.WRAP) {
             shapes.rect(0f, h - 4f, w, 4f)
+            // When the actual ceiling sits above the visible sky on wide 20:9/16:9 phones,
+            // show a crisp ceiling-wall indicator stripe directly below the top HUD bar.
+            if (shouldShowCeilingIndicator(mode, unobstructedSkyTopY)) {
+                val indY = unobstructedSkyTopY - 4f
+                rgbToColor(rgb, 0.22f, scratchColor)
+                shapes.color = scratchColor
+                shapes.rect(0f, indY - 4f, w, 8f)
+                rgbToColor(rgb, 0.78f, scratchColor)
+                shapes.color = scratchColor
+                var x = 14f
+                while (x < w - 14f) {
+                    val segW = minOf(28f, w - 14f - x)
+                    shapes.rect(x, indY, segW, 3.2f)
+                    x += 44f
+                }
+            }
         }
     }
 
-    private fun drawWindAndWeatherCues(shapes: ShapeRenderer, engine: CraterEngine, reducedMotion: Boolean) {
+    private fun drawWindAndWeatherCues(
+        shapes: ShapeRenderer,
+        engine: CraterEngine,
+        reducedMotion: Boolean,
+        unobstructedSkyTopY: Float,
+    ) {
         if (reducedMotion) return
         val wind = engine.valleyWind
         if (abs(wind) > 4f) {
             val dir = if (wind >= 0f) 1f else -1f
             val speed = wind * 1.5f
-            // High jetstream ribbons (y > 430) + valley wind wisps
+            // High jetstream ribbons + valley wind wisps anchored inside the unobstructed sky band
             for (i in 0 until 12) {
                 val isJet = i < 6
                 val mult = if (isJet) 1.55f else 0.9f
                 val baseX = ((i * 151f + animTime * speed * mult) % TerrainField.WORLD_W + TerrainField.WORLD_W) % TerrainField.WORLD_W
-                val y = if (isJet) 455f + (i % 4) * 58f else 240f + (i % 4) * 52f
+                val y = computeWindStreakY(i, isJet, unobstructedSkyTopY)
                 val len = (18f + abs(wind) * 0.45f) * (if (isJet) 1.3f else 0.85f)
                 shapes.color = scratchColor.set(0.70f, 0.86f, 1.0f, if (isJet) 0.24f else 0.14f)
                 shapes.rectLine(baseX, y, baseX + dir * len, y, if (isJet) 1.8f else 1.2f)
@@ -1456,13 +1487,24 @@ class BattlefieldRenderer(
         drawHollowRing(shapes, tank.x, tank.y + 11f, BallisticsSystem.SHIELD_HIT_RADIUS + 2f, 2.0f, scratchColor)
     }
 
-    private fun drawTankHudMarkers(shapes: ShapeRenderer, tank: TankState, isActive: Boolean) {
+    private fun drawTankHudMarkers(
+        shapes: ShapeRenderer,
+        tank: TankState,
+        isActive: Boolean,
+        highContrastSymbols: Boolean,
+    ) {
         if (!tank.alive) return
+        val spec = tankSymbolVisualSpec(tank.symbol, highContrastSymbols)
         val barW = 34f
         val barX = tank.x - barW * 0.5f
         val barY = tank.y + 33f
+        val pad = spec.hpBarOutlineThickness
+        if (highContrastSymbols) {
+            shapes.color = GameUiPalette.TEXT_PRIMARY
+            shapes.rect(barX - pad - 1f, barY - pad - 1f, barW + (pad + 1f) * 2f, 4.2f + (pad + 1f) * 2f)
+        }
         shapes.color = GameUiPalette.SURFACE_HUD
-        shapes.rect(barX - 1.5f, barY - 1.5f, barW + 3f, 7f)
+        shapes.rect(barX - pad, barY - pad, barW + pad * 2f, 4.2f + pad * 2f)
         val hpRatio = (tank.hp.toFloat() / tank.maxHp.toFloat()).coerceIn(0f, 1f)
         shapes.color = if (hpRatio > 0.45f) GameUiPalette.ACCENT_SUCCESS else if (hpRatio > 0.22f) GameUiPalette.ACCENT_WARN else GameUiPalette.ACCENT_DANGER
         shapes.rect(barX, barY, barW * hpRatio, 4.2f)
@@ -1473,35 +1515,53 @@ class BattlefieldRenderer(
             shapes.rect(barX, barY + 5.5f, barW * shRatio, 2.6f)
         }
 
-        // Distinct colorblind-safe symbol + active turn chevron
-        rgbToColor(tank.colorRgb, 1f, scratchColor)
-        shapes.color = scratchColor
+        // Distinct colorblind-safe symbol + optional high-contrast backing ring + active turn chevron
+        val s = spec.scale
         val sx = tank.x
         val sy = tank.y + 68f
-        when (tank.symbol) {
-            TankSymbol.CHEVRON -> {
-                shapes.rectLine(sx - 5f, sy - 2f, sx, sy + 3f, 2f)
-                shapes.rectLine(sx, sy + 3f, sx + 5f, sy - 2f, 2f)
+        if (spec.drawBackingBadge) {
+            shapes.color = GameUiPalette.TEXT_PRIMARY
+            shapes.circle(sx, sy, 8.2f * s, 16)
+            shapes.color = GameUiPalette.BG_CANVAS
+            shapes.circle(sx, sy, 6.8f * s, 16)
+        }
+        rgbToColor(tank.colorRgb, 1f, scratchColor)
+        shapes.color = scratchColor
+        when (spec.geometry) {
+            TankSymbolGeometry.CHEVRON_V -> {
+                shapes.rectLine(sx - 4.8f * s, sy - 2f * s, sx, sy + 3f * s, 2f * s)
+                shapes.rectLine(sx, sy + 3f * s, sx + 4.8f * s, sy - 2f * s, 2f * s)
             }
-            TankSymbol.DIAMOND -> {
-                shapes.triangle(sx, sy + 4f, sx - 4f, sy, sx + 4f, sy)
-                shapes.triangle(sx, sy - 4f, sx - 4f, sy, sx + 4f, sy)
+            TankSymbolGeometry.DIAMOND_LOZENGE -> {
+                shapes.triangle(sx, sy + 4.4f * s, sx - 4.4f * s, sy, sx + 4.4f * s, sy)
+                shapes.triangle(sx, sy - 4.4f * s, sx - 4.4f * s, sy, sx + 4.4f * s, sy)
             }
-            TankSymbol.STAR, TankSymbol.TRIANGLE -> {
-                shapes.triangle(sx, sy + 4.5f, sx - 4.5f, sy - 3f, sx + 4.5f, sy - 3f)
+            TankSymbolGeometry.FIVE_POINT_STAR -> {
+                UiIcons.drawStarIcon(shapes, sx, sy, scratchColor, bgCutout = null, scale = 0.45f * s)
             }
-            TankSymbol.CROSS -> {
-                shapes.rect(sx - 4f, sy - 1f, 8f, 2f)
-                shapes.rect(sx - 1f, sy - 4f, 2f, 8f)
+            TankSymbolGeometry.PLUS_CROSS -> {
+                shapes.rect(sx - 4.2f * s, sy - 1.1f * s, 8.4f * s, 2.2f * s)
+                shapes.rect(sx - 1.1f * s, sy - 4.2f * s, 2.2f * s, 8.4f * s)
             }
-            TankSymbol.HEXAGON -> {
-                shapes.circle(sx, sy, 4f, 6)
+            TankSymbolGeometry.UPWARD_TRIANGLE -> {
+                shapes.triangle(sx, sy + 4.6f * s, sx - 4.6f * s, sy - 3.2f * s, sx + 4.6f * s, sy - 3.2f * s)
+            }
+            TankSymbolGeometry.HEXAGON_POLY -> {
+                shapes.circle(sx, sy, 4.2f * s, 6)
             }
         }
         if (isActive) {
             val bob = sin(animTime * 5f) * 2.8f
+            val chevOffset = if (spec.drawBackingBadge) 11.5f * s else 9f
             shapes.color = GameUiPalette.ACCENT_WARN
-            shapes.triangle(sx, sy + 9f + bob, sx - 5.5f, sy + 16.5f + bob, sx + 5.5f, sy + 16.5f + bob)
+            shapes.triangle(
+                sx,
+                sy + chevOffset + bob,
+                sx - 5.5f,
+                sy + chevOffset + 7.5f + bob,
+                sx + 5.5f,
+                sy + chevOffset + 7.5f + bob,
+            )
         }
     }
 
@@ -1642,5 +1702,87 @@ class BattlefieldRenderer(
 
     fun dispose() {
         terrainRenderer.dispose()
+    }
+
+    enum class TankSymbolGeometry {
+        CHEVRON_V,
+        DIAMOND_LOZENGE,
+        FIVE_POINT_STAR,
+        PLUS_CROSS,
+        UPWARD_TRIANGLE,
+        HEXAGON_POLY,
+    }
+
+    data class TankSymbolVisualSpec(
+        val geometry: TankSymbolGeometry,
+        val scale: Float,
+        val drawBackingBadge: Boolean,
+        val hpBarOutlineThickness: Float,
+    )
+
+    companion object {
+        fun computeFitZoom(viewW: Float, viewH: Float): Float {
+            val zx = TerrainField.WORLD_W / viewW.coerceAtLeast(1f)
+            val zy = TerrainField.WORLD_H / viewH.coerceAtLeast(1f)
+            return zx.coerceIn(0.65f, max(zx, zy))
+        }
+
+        fun computeAutoFollowZoom(fitZoom: Float): Float {
+            val minZoom = minOf(0.75f, fitZoom)
+            return (fitZoom * 0.94f).coerceIn(minZoom, fitZoom)
+        }
+
+        fun computeFitCenterY(viewH: Float, zoom: Float): Float {
+            val visibleH = viewH * zoom
+            return (visibleH * 0.38f).coerceIn(180f, TerrainField.WORLD_H * 0.5f)
+        }
+
+        fun computeUnobstructedSkyTopY(
+            cameraY: Float,
+            viewH: Float,
+            cameraZoom: Float,
+            topHudBarH: Float = 64f,
+            safeTop: Float = 0f,
+        ): Float {
+            val visTopY = cameraY + viewH * cameraZoom * 0.5f
+            val hudWorldH = (topHudBarH + safeTop) * cameraZoom
+            return (visTopY - hudWorldH).coerceAtMost(TerrainField.WORLD_H)
+        }
+
+        fun shouldShowCeilingIndicator(mode: WallMode, unobstructedSkyTopY: Float): Boolean =
+            mode != WallMode.OPEN_SKY &&
+                mode != WallMode.WRAP &&
+                TerrainField.WORLD_H > unobstructedSkyTopY + 4f
+
+        fun computeWindStreakY(index: Int, isJet: Boolean, unobstructedSkyTopY: Float): Float {
+            val maxY = (unobstructedSkyTopY - 14f).coerceAtMost(TerrainField.WORLD_H - 18f)
+            val row = index % 4
+            return if (isJet) {
+                val bandTop = maxY.coerceAtLeast(280f)
+                val bandBottom = (bandTop - 96f).coerceAtLeast(220f)
+                bandBottom + (bandTop - bandBottom) * (row / 3f)
+            } else {
+                val bandTop = (maxY - 110f).coerceIn(220f, 360f)
+                val bandBottom = (bandTop - 90f).coerceAtLeast(160f)
+                bandBottom + (bandTop - bandBottom) * (row / 3f)
+            }
+        }
+
+        fun tankSymbolGeometry(symbol: TankSymbol): TankSymbolGeometry = when (symbol) {
+            TankSymbol.CHEVRON -> TankSymbolGeometry.CHEVRON_V
+            TankSymbol.DIAMOND -> TankSymbolGeometry.DIAMOND_LOZENGE
+            TankSymbol.STAR -> TankSymbolGeometry.FIVE_POINT_STAR
+            TankSymbol.CROSS -> TankSymbolGeometry.PLUS_CROSS
+            TankSymbol.TRIANGLE -> TankSymbolGeometry.UPWARD_TRIANGLE
+            TankSymbol.HEXAGON -> TankSymbolGeometry.HEXAGON_POLY
+        }
+
+        fun tankSymbolVisualSpec(symbol: TankSymbol, highContrast: Boolean): TankSymbolVisualSpec =
+            TankSymbolVisualSpec(
+                geometry = tankSymbolGeometry(symbol),
+                scale = if (highContrast) 1.35f else 1.0f,
+                drawBackingBadge = highContrast,
+                hpBarOutlineThickness = if (highContrast) 2.4f else 1.5f,
+            )
     }
 }

@@ -120,6 +120,9 @@ object CampaignCatalog {
         ),
     )
 
+    fun isStageUnlocked(stageNumber: Int, maxUnlockedStage: Int): Boolean =
+        stageNumber in 1..stages.size && stageNumber <= maxUnlockedStage.coerceIn(1, stages.size)
+
     fun stage(stageNumber: Int): CampaignStage =
         stages.first { it.stageNumber == stageNumber.coerceIn(1, stages.size) }
 

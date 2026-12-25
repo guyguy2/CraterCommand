@@ -230,9 +230,11 @@ object TankAiSystem {
         val dy = target.y - shooter.y
         val facingRight = dx >= 0f
         val baseAngle = if (facingRight) 52 else 128
-        val rad = baseAngle * (PI.toFloat() / 180f)
+        val elevRad = 52f * (PI.toFloat() / 180f)
+        val cosE = cos(elevRad)
+        val tanE = kotlin.math.tan(elevRad.toDouble()).toFloat()
         val absDx = abs(dx).coerceAtLeast(24f)
-        val denom = 2f * cos(rad) * cos(rad) * (absDx * kotlin.math.tan(rad.toDouble()).toFloat() - dy).coerceAtLeast(18f)
+        val denom = 2f * cosE * cosE * (absDx * tanE - dy).coerceAtLeast(18f)
         val speedSq = (gravity * absDx * absDx / denom).coerceIn(10_000f, 650_000f)
         val power = (sqrt(speedSq) / BallisticsSystem.BASE_LAUNCH_SPEED).roundToInt()
         val a = (baseAngle + rng.nextInt(-jitterDeg, jitterDeg)).coerceIn(15, 165)
@@ -409,6 +411,7 @@ object TankAiSystem {
                 viscosity = viscosity,
                 wallMode = wallMode,
                 weather = weather,
+                dryRun = true,
             )
             val dx = proj.x - target.x
             val dy = proj.y - (target.y + 8f)

@@ -58,6 +58,7 @@ object BallisticsSystem {
         viscosity: Float,
         wallMode: WallMode,
         weather: WeatherFront,
+        dryRun: Boolean = false,
     ): StepOutcome {
         val spec = OrdnanceCatalog.weapon(proj.weaponId)
         val subDt = dt / SUBSTEPS.toFloat()
@@ -76,7 +77,7 @@ object BallisticsSystem {
 
             // Burrowing behavior inside terrain
             if (proj.burrowing) {
-                val stepOutcome = stepBurrow(proj, subDt, terrain, tanks, spec)
+                val stepOutcome = stepBurrow(proj, subDt, terrain, tanks, spec, dryRun)
                 if (stepOutcome != null) return stepOutcome
                 continue
             }
@@ -152,9 +153,13 @@ object BallisticsSystem {
                             proj.vy -= 2f * dot * ny
                             proj.x = tank.x + nx * (hitR + 2f)
                             proj.y = tank.y + 9f + ny * (hitR + 2f)
-                            tank.shieldHp = (tank.shieldHp - (spec.maxDamage / 2).coerceAtLeast(10)).coerceAtLeast(0)
-                            val broken = tank.shieldHp == 0
-                            if (broken) tank.shieldType = ShieldType.NONE
+                            val shieldDmg = (spec.maxDamage / 2).coerceAtLeast(10)
+                            val nextShieldHp = (tank.shieldHp - shieldDmg).coerceAtLeast(0)
+                            val broken = nextShieldHp == 0
+                            if (!dryRun) {
+                                tank.shieldHp = nextShieldHp
+                                if (broken) tank.shieldType = ShieldType.NONE
+                            }
                             return StepOutcome.Bounce(proj.x, proj.y, shieldTankIndex = tank.index, shieldBroken = broken)
                         }
                     }
@@ -267,6 +272,7 @@ object BallisticsSystem {
         terrain: TerrainField,
         tanks: List<TankState>,
         spec: WeaponSpec,
+        dryRun: Boolean = false,
     ): StepOutcome? {
         val speed = sqrt(proj.vx * proj.vx + proj.vy * proj.vy).coerceAtLeast(90f)
         val nx = proj.vx / speed
@@ -276,7 +282,9 @@ object BallisticsSystem {
         proj.y += ny * move
         proj.burrowRemaining -= move
 
-        terrain.carveCrater(proj.x, proj.y, 7f, vaporizeBedrock = true, breachedCaches = null)
+        if (!dryRun) {
+            terrain.carveCrater(proj.x, proj.y, 7f, vaporizeBedrock = true, breachedCaches = null)
+        }
 
         for (tank in tanks) {
             if (!tank.alive) continue

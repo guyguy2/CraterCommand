@@ -22,6 +22,12 @@ class AndroidLauncher : AndroidApplication() {
     private var cachedBottomInsetPx: Float = 0f
 
     @Volatile
+    private var cachedLeftInsetPx: Float = 0f
+
+    @Volatile
+    private var cachedRightInsetPx: Float = 0f
+
+    @Volatile
     private var hasAppliedInsets: Boolean = false
 
     @Volatile
@@ -62,6 +68,7 @@ class AndroidLauncher : AndroidApplication() {
         val bridge = PlatformBridge(
             hapticDriver = AndroidHapticDriver(applicationContext),
             safeInsetsPxProvider = { readWindowSafeInsetsPx() },
+            safeHorizontalInsetsPxProvider = { readWindowHorizontalSafeInsetsPx() },
             systemReducedMotionProvider = { readSystemReducedMotion() },
             appVersionName = BuildConfig.VERSION_NAME,
             appVersionCode = BuildConfig.VERSION_CODE,
@@ -77,11 +84,11 @@ class AndroidLauncher : AndroidApplication() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val decorView = window.decorView
             decorView.setOnApplyWindowInsetsListener { view, windowInsets ->
-                val insets = windowInsets.getInsets(
-                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-                )
+                val insets = windowInsets.getInsets(SAFE_INSET_TYPES)
                 cachedTopInsetPx = insets.top.toFloat()
                 cachedBottomInsetPx = insets.bottom.toFloat()
+                cachedLeftInsetPx = insets.left.toFloat()
+                cachedRightInsetPx = insets.right.toFloat()
                 hasAppliedInsets = true
                 view.onApplyWindowInsets(windowInsets)
             }
@@ -122,10 +129,18 @@ class AndroidLauncher : AndroidApplication() {
         if (hasAppliedInsets) return cachedTopInsetPx to cachedBottomInsetPx
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val rootInsets = window?.decorView?.rootWindowInsets ?: return 0f to 0f
-            val insets = rootInsets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-            )
+            val insets = rootInsets.getInsets(SAFE_INSET_TYPES)
             return insets.top.toFloat() to insets.bottom.toFloat()
+        }
+        return 0f to 0f
+    }
+
+    private fun readWindowHorizontalSafeInsetsPx(): Pair<Float, Float> {
+        if (hasAppliedInsets) return cachedLeftInsetPx to cachedRightInsetPx
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val rootInsets = window?.decorView?.rootWindowInsets ?: return 0f to 0f
+            val insets = rootInsets.getInsets(SAFE_INSET_TYPES)
+            return insets.left.toFloat() to insets.right.toFloat()
         }
         return 0f to 0f
     }
@@ -145,5 +160,10 @@ class AndroidLauncher : AndroidApplication() {
 
     companion object {
         private const val SPLASH_MAX_HOLD_MS = 1_200L
+        private val SAFE_INSET_TYPES: Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+        } else {
+            0
+        }
     }
 }

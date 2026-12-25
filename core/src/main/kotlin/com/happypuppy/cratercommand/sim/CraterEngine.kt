@@ -197,7 +197,11 @@ class CraterEngine {
         }
 
         rollRoundEnvironment()
-        activeTankIndex = findFirstAliveTankIndex(0)
+        activeTankIndex = if (config.turnMode == TurnMode.SIMULTANEOUS) {
+            findFirstAliveHumanOrAny()
+        } else {
+            findFirstAliveTankIndex(0)
+        }
         enterTurnForActiveTank(forceCurtainForFirstHuman = countAliveHumans() > 1)
     }
 
@@ -256,20 +260,35 @@ class CraterEngine {
     private fun countAliveHumans(): Int = tanks.count { it.alive && it.isHuman }
 
     private fun enterTurnForActiveTank(forceCurtainForFirstHuman: Boolean = false) {
-        val tank = activeTank() ?: return
+        val initialTank = activeTank() ?: return
         turnResolving = false
         driveFuelProgress = 0f
 
         // Apply start-of-turn burn damage (Napalm)
-        if (tank.burnTurnsRemaining > 0 && tank.alive) {
-            tank.burnTurnsRemaining--
-            applyHullDamage(tank, tank.burnDamagePerTurn, tank.lastAttackerIndex)
-            if (!tank.alive) {
+        if (config.turnMode == TurnMode.SIMULTANEOUS) {
+            for (t in tanks) {
+                if (t.alive && t.burnTurnsRemaining > 0) {
+                    t.burnTurnsRemaining--
+                    applyHullDamage(t, t.burnDamagePerTurn, t.lastAttackerIndex)
+                }
+            }
+            if (tanks.count { it.alive } <= 1) {
+                advanceTurnAfterResolution()
+                return
+            }
+            if (!initialTank.alive) {
+                activeTankIndex = findFirstAliveHumanOrAny()
+            }
+        } else if (initialTank.burnTurnsRemaining > 0 && initialTank.alive) {
+            initialTank.burnTurnsRemaining--
+            applyHullDamage(initialTank, initialTank.burnDamagePerTurn, initialTank.lastAttackerIndex)
+            if (!initialTank.alive) {
                 advanceTurnAfterResolution()
                 return
             }
         }
 
+        val tank = activeTank() ?: return
         eventQueue.add(SimEvent.TurnChanged(tank.index, tank.isHuman))
         if (!tank.isHuman) {
             aiThinkTimer = 0.45f
@@ -375,7 +394,7 @@ class CraterEngine {
 
         val weapon = if (tank.ammoOf(tank.selectedWeapon) > 0) tank.selectedWeapon else WeaponId.LIGHT_SHELL
 
-        if (config.turnMode == TurnMode.SIMULTANEOUS && tank.isHuman) {
+        if (config.turnMode == TurnMode.SIMULTANEOUS) {
             queuedSimultaneousShots[tank.index] = QueuedShot(
                 tankIndex = tank.index,
                 angleDeg = tank.angleDeg,
@@ -384,19 +403,21 @@ class CraterEngine {
                 guidance = tank.guidanceActive && tank.gearOf(GearId.HEAT_GUIDANCE) > 0,
                 contactFuse = tank.contactFuseActive && tank.gearOf(GearId.CONTACT_TRIGGER) > 0,
             )
-            // Find next alive human who hasn't queued yet
-            val nextHuman = tanks.firstOrNull {
-                it.alive && it.isHuman && !queuedSimultaneousShots.containsKey(it.index)
+            if (tank.isHuman) {
+                // Find next alive human who hasn't queued yet
+                val nextHuman = tanks.firstOrNull {
+                    it.alive && it.isHuman && !queuedSimultaneousShots.containsKey(it.index)
+                }
+                if (nextHuman != null) {
+                    activeTankIndex = nextHuman.index
+                    phase = if (countAliveHumans() > 1) GamePhase.PASS_CURTAIN else GamePhase.PLAYING
+                    eventQueue.add(SimEvent.TurnChanged(nextHuman.index, true))
+                    return true
+                }
             }
-            if (nextHuman != null) {
-                activeTankIndex = nextHuman.index
-                phase = if (countAliveHumans() > 1) GamePhase.PASS_CURTAIN else GamePhase.PLAYING
-                eventQueue.add(SimEvent.TurnChanged(nextHuman.index, true))
-                return true
-            }
-            // All humans queued -> queue AI shots and fire simultaneous volley!
+            // All humans queued (or no humans alive) -> queue remaining alive AI shots and fire simultaneous volley!
             for (aiTank in tanks) {
-                if (!aiTank.alive || aiTank.isHuman) continue
+                if (!aiTank.alive || aiTank.isHuman || queuedSimultaneousShots.containsKey(aiTank.index)) continue
                 val plan = TankAiSystem.chooseShot(
                     aiTank, tanks, terrain, valleyWind, config.gravity, config.viscosity,
                     currentWallMode, currentWeather, rng,
@@ -524,6 +545,7 @@ class CraterEngine {
         var endY = startY
         val maxDist = 1400f
         var hitAegis = false
+        val hitTanks = mutableSetOf<Int>()
 
         var dist = 0f
         while (dist <= maxDist) {
@@ -555,12 +577,10 @@ class CraterEngine {
                         endY = wy
                         hitAegis = true
                         break
-                    } else if (tx * tx + ty * ty <= BallisticsSystem.TANK_HIT_RADIUS * BallisticsSystem.TANK_HIT_RADIUS) {
-                        // Laser pierces standard shields and hits tank directly
+                    } else if (t.index !in hitTanks && tx * tx + ty * ty <= BallisticsSystem.TANK_HIT_RADIUS * BallisticsSystem.TANK_HIT_RADIUS) {
+                        // Laser pierces standard shields and hits each tank along the beam at most once
+                        hitTanks.add(t.index)
                         applyHullDamage(t, spec.maxDamage, shooter.index)
-                        endX = wx
-                        endY = wy
-                        break
                     }
                 }
             }
@@ -756,6 +776,14 @@ class CraterEngine {
                         tanks.getOrNull(p.ownerIndex)?.let { owner ->
                             owner.ghostArc.clear()
                             owner.ghostArc.addAll(p.trail)
+                        }
+                    }
+                    val owner = tanks.getOrNull(p.ownerIndex)
+                    if (owner != null && !owner.isHuman && owner.resolvedAiPersonality == AiPersonality.BRACKET) {
+                        val nearestEnemy = tanks.filter { it.alive && it.index != owner.index }
+                            .minByOrNull { abs(it.x - outcome.x) }
+                        if (nearestEnemy != null) {
+                            TankAiSystem.recordShotMiss(owner, nearestEnemy.index, outcome.x, nearestEnemy.x)
                         }
                     }
                     p.alive = false

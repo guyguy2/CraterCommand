@@ -402,8 +402,12 @@ class UiTypographyAndLayoutTest {
                 assertTrue("$tag preset '$presetLabel' fits", inside(centeredInkBox(presetLabel, ms.presets[0].centerX, ms.presets[0].centerY, UiTypography.BUTTON_COMPACT), ms.presets[0], 6f, 4f))
             }
             for (ai in AiPersonality.entries) {
-                val slotText = "COMMANDER  [AI: ${ai.label.uppercase()}]"
-                assertTrue("$tag slot '$slotText' fits", inside(leftInkBox(slotText, ms.slots[0].x + 34f, ms.slots[0].centerY, UiTypography.BUTTON_COMPACT), ms.slots[0], 6f, 4f))
+                val nameBox = leftInkBox("COMMANDER", ms.slots[0].x + 24f, ms.slots[0].y + ms.slots[0].h * 0.67f, UiTypography.SUBTITLE)
+                val roleText = "AI: ${ai.label.uppercase()}"
+                val roleBox = leftInkBox(roleText, ms.slots[0].x + 24f, ms.slots[0].y + ms.slots[0].h * 0.30f, UiTypography.BODY)
+                assertTrue("$tag slot name fits", inside(nameBox, ms.slots[0], 4f, 4f))
+                assertTrue("$tag slot role '$roleText' fits", inside(roleBox, ms.slots[0], 4f, 4f))
+                assertFalse("$tag slot name/role overlap", overlaps(nameBox, roleBox))
             }
             for (tm in TurnMode.entries) {
                 assertTrue("$tag turnMode fits", inside(centeredInkBox("TURN MODE: ${tm.label.uppercase()}", ms.turnMode.centerX, ms.turnMode.centerY, UiTypography.BUTTON_COMPACT), ms.turnMode, 8f, 4f))
@@ -417,6 +421,10 @@ class UiTypographyAndLayoutTest {
 
             // Armory Shop (all 22 weapons + all 10 gear items + all 5 tabs)
             val sh = CraterUiLayout.armoryShop(vp.worldW, vp.worldH)
+            assertTrue(
+                "$tag ArmoryShop must have slots for all ${OrdnanceCatalog.gear.size} gear items (got ${sh.items.size})",
+                sh.items.size >= OrdnanceCatalog.gear.size,
+            )
             val shTouch = mutableListOf<Pair<String, HitRect>>()
             sh.tabs.forEachIndexed { i, r -> shTouch += "tab$i" to r }
             sh.items.forEachIndexed { i, r -> shTouch += "item$i" to r }
@@ -436,17 +444,17 @@ class UiTypographyAndLayoutTest {
             val sampleCard = sh.items[0]
             for (w in OrdnanceCatalog.weapons) {
                 val ownedStr = if (w.infinite) "INF" else "x99"
-                val t1 = leftInkBox("${w.name} ($ownedStr)", sampleCard.x + 56f, sampleCard.y + 58f, UiTypography.SHOP_ITEM_TITLE)
+                val t1 = leftInkBox("${w.name} ($ownedStr)", sampleCard.x + 54f, sampleCard.y + sh.itemTitleOffsetY, UiTypography.SHOP_ITEM_TITLE)
                 val priceLabel = if (w.infinite) "FREE UNLIMITED" else "${formatCurrency(w.basePrice * 2)} / +${w.packCount}  DMG:${w.maxDamage}"
-                val t2 = leftInkBox(priceLabel, sampleCard.x + 56f, sampleCard.y + 26f, UiTypography.SHOP_ITEM_SUBTITLE)
+                val t2 = leftInkBox(priceLabel, sampleCard.x + 54f, sampleCard.y + sh.itemSubtitleOffsetY, UiTypography.SHOP_ITEM_SUBTITLE)
                 assertTrue("$tag Weapon '${w.name}' title fits", inside(t1, sampleCard, 4f, 4f))
                 assertTrue("$tag Weapon '${w.name}' subtitle fits", inside(t2, sampleCard, 4f, 4f))
                 assertFalse("$tag Weapon '${w.name}' lines overlap", overlaps(t1, t2))
             }
             for (g in OrdnanceCatalog.gear) {
-                val t1 = leftInkBox("${g.name} (x99)", sampleCard.x + 56f, sampleCard.y + 58f, UiTypography.SHOP_ITEM_TITLE)
+                val t1 = leftInkBox("${g.name} (x99)", sampleCard.x + 54f, sampleCard.y + sh.itemTitleOffsetY, UiTypography.SHOP_ITEM_TITLE)
                 val priceLabel = "${formatCurrency(g.basePrice * 2)} / +${g.packCount} - ${UiTypography.compactShopGearSummary(g.id)}"
-                val t2 = leftInkBox(priceLabel, sampleCard.x + 56f, sampleCard.y + 26f, UiTypography.SHOP_ITEM_SUBTITLE)
+                val t2 = leftInkBox(priceLabel, sampleCard.x + 54f, sampleCard.y + sh.itemSubtitleOffsetY, UiTypography.SHOP_ITEM_SUBTITLE)
                 assertTrue("$tag Gear '${g.name}' title fits", inside(t1, sampleCard, 4f, 4f))
                 assertTrue("$tag Gear '${g.name}' subtitle fits ($priceLabel)", inside(t2, sampleCard, 4f, 4f))
                 assertFalse("$tag Gear '${g.name}' lines overlap", overlaps(t1, t2))
@@ -467,6 +475,8 @@ class UiTypographyAndLayoutTest {
                 val r = c.stages[st.stageNumber - 1]
                 val lbl = centeredInkBox("${st.stageNumber}. ${st.biome.label.split(' ')[0].uppercase()}\n***", r.centerX, r.centerY, UiTypography.SUBTITLE)
                 assertTrue("$tag Campaign stage ${st.stageNumber} fits", inside(lbl, r, 6f, 6f))
+                val lockedLbl = centeredInkBox("LOCKED", r.centerX, r.centerY - 14f, UiTypography.BODY)
+                assertTrue("$tag Campaign LOCKED label fits stage ${st.stageNumber}", inside(lockedLbl, r, 6f, 6f))
             }
 
             // Pause, Pass Curtain, Round Summary, Match Over
@@ -605,6 +615,166 @@ class UiTypographyAndLayoutTest {
                 }
                 assertTrue("$tag FIRE label fits", inside(centeredInkBox("FIRE", rail.fire.centerX, rail.fire.centerY, UiTypography.HUD_FIRE), rail.fire, 4f, 4f))
             }
+        }
+    }
+
+    @Test
+    fun bottomRailHasZeroOverlapAcrossNarrowAndCutoutWidthsWithGearAndFuel() {
+        val widths = listOf(960f, 1080f, 1200f)
+        val insetPairs = listOf(0f to 0f, 48f to 0f, 48f to 48f, 54f to 54f)
+        for (w in widths) {
+            for ((sL, sR) in insetPairs) {
+                val tag = "${w}x540(L=$sL,R=$sR)"
+                val rail = CraterUiLayout.bottomRail(
+                    worldW = w,
+                    worldH = 540f,
+                    safeTop = 0f,
+                    safeBottom = 0f,
+                    safeLeft = sL,
+                    safeRight = sR,
+                    hasGear = true,
+                    hasFuel = true,
+                )
+                val all = listOf(
+                    "ammo" to rail.ammo,
+                    "guide" to rail.guide,
+                    "fuse" to rail.fuse,
+                    "ang-5" to rail.angMinus5, "ang-1" to rail.angMinus1,
+                    "ang+1" to rail.angPlus1, "ang+5" to rail.angPlus5,
+                    "pwr-25" to rail.pwrMinus25, "pwr-5" to rail.pwrMinus5,
+                    "pwr+5" to rail.pwrPlus5, "pwr+25" to rail.pwrPlus25,
+                    "driveL" to rail.driveLeft, "driveR" to rail.driveRight,
+                    "fire" to rail.fire,
+                )
+                assertTouchFloor(tag, all)
+                for ((name, rect) in all) {
+                    assertTrue("$tag '$name' left ${rect.x} >= safeLeft $sL", rect.x >= sL - 0.01f)
+                    assertTrue("$tag '$name' right ${rect.x + rect.w} <= ${w - sR}", rect.x + rect.w <= w - sR + 0.01f)
+                }
+                assertNoOverlaps(tag, all)
+            }
+        }
+    }
+
+    @Test
+    fun standaloneModalAndTopHudTargetsMeetSixtyFourUnitFloor() {
+        val t = CraterUiLayout.title(960f, 540f)
+        val s = CraterUiLayout.settings(960f, 540f)
+        val a = CraterUiLayout.about(960f, 540f)
+        val rc = CraterUiLayout.resetConfirm(960f, 540f)
+        val p = CraterUiLayout.pause(960f, 540f)
+        val pc = CraterUiLayout.passCurtain(960f, 540f)
+        val c = CraterUiLayout.campaign(960f, 540f)
+        val ms = CraterUiLayout.matchSetup(960f, 540f)
+        val sh = CraterUiLayout.armoryShop(960f, 540f)
+        val rs = CraterUiLayout.roundSummary(960f, 540f)
+        val mo = CraterUiLayout.matchOver(960f, 540f)
+        val top = CraterUiLayout.topHud(960f, 540f, 0f, 0f, 0f)
+        val rail = CraterUiLayout.bottomRail(960f, 540f, 0f, 0f, 0f, 0f, hasGear = true, hasFuel = true)
+
+        val standaloneTargets = listOf(
+            "title.playBlitz" to t.playBlitz, "title.campaign" to t.campaign, "title.custom" to t.custom,
+            "title.settings" to t.settings, "title.about" to t.about,
+            "settings.closeX" to s.closeX, "settings.music" to s.music, "settings.highContrast" to s.highContrast,
+            "settings.reset" to s.reset, "settings.done" to s.done,
+            "about.closeX" to a.closeX, "about.rate" to a.rate, "about.privacy" to a.privacy, "about.close" to a.close,
+            "reset.cancel" to rc.cancel, "reset.confirm" to rc.confirm,
+            "pause.resume" to p.resume, "pause.settings" to p.settings, "pause.restart" to p.restart, "pause.mainMenu" to p.mainMenu,
+            "pass.ready" to pc.ready,
+            "campaign.back" to c.back,
+            "setup.minus" to ms.minusPlayer, "setup.plus" to ms.plusPlayer, "setup.back" to ms.back, "setup.start" to ms.startBattle,
+            "shop.autoEquip" to sh.autoEquip, "shop.ready" to sh.ready,
+            "round.openArmory" to rs.openArmory,
+            "matchOver.playAgain" to mo.playAgain, "matchOver.mainMenu" to mo.mainMenu,
+            "top.ff" to top.ffBtn, "top.cam" to top.camBtn, "top.pause" to top.pauseBtn, "top.fit" to top.fitBtn,
+            "rail.fire" to rail.fire,
+        ) + c.stages.mapIndexed { i, r -> "campaign.stage$i" to r } +
+            ms.slots.mapIndexed { i, r -> "setup.slot$i" to r } +
+            sh.items.mapIndexed { i, r -> "shop.item$i" to r }
+
+        for ((name, rect) in standaloneTargets) {
+            assertTrue("$name width (${rect.w}) must be >= 64u", rect.w >= 64f)
+            assertTrue("$name height (${rect.h}) must be >= 64u", rect.h >= 64f)
+        }
+        assertTrue("rail stepper height (${rail.angMinus5.h}) must be >= 60u", rail.angMinus5.h >= 60f)
+    }
+
+    @Test
+    fun allModalCardsClampInsideSafeHorizontalAndVerticalInsets() {
+        val configs = listOf(
+            ViewportCfg(960f, 540f, 0f, 12f, 48f, 0f),
+            ViewportCfg(960f, 540f, 12f, 12f, 48f, 48f),
+            ViewportCfg(1212f, 540f, 16f, 16f, 44f, 44f),
+            ViewportCfg(1212f, 540f, 34f, 34f, 48f, 48f),
+            ViewportCfg(960f, 720f, 24f, 16f, 24f, 24f),
+        )
+        for (vp in configs) {
+            val tag = "${vp.worldW}x${vp.worldH}(T=${vp.safeTop},B=${vp.safeBottom},L=${vp.safeLeft},R=${vp.safeRight})"
+            val safeBounds = HitRect(
+                vp.safeLeft,
+                vp.safeBottom,
+                vp.worldW - vp.safeLeft - vp.safeRight,
+                vp.worldH - vp.safeTop - vp.safeBottom,
+            )
+            val cards = listOf(
+                "title" to CraterUiLayout.title(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "settings" to CraterUiLayout.settings(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "about" to CraterUiLayout.about(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "resetConfirm" to CraterUiLayout.resetConfirm(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "pause" to CraterUiLayout.pause(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "passCurtain" to CraterUiLayout.passCurtain(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "campaign" to CraterUiLayout.campaign(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "matchSetup" to CraterUiLayout.matchSetup(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "armoryShop" to CraterUiLayout.armoryShop(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "roundSummary" to CraterUiLayout.roundSummary(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+                "matchOver" to CraterUiLayout.matchOver(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight).card,
+            )
+            for ((name, card) in cards) {
+                assertTrue("$tag modal '$name' $card must stay inside safeBounds $safeBounds", inside(card, safeBounds))
+            }
+            // Verify Armory Shop, Match Setup, Campaign, and Settings interior controls stay inside clamped card with zero overlap
+            val sh = CraterUiLayout.armoryShop(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight)
+            val shBoxes = sh.tabs.mapIndexed { i, r -> "tab$i" to r } +
+                sh.items.mapIndexed { i, r -> "item$i" to r } +
+                listOf(
+                    "title" to leftInkBox("ARMORY: COMMANDER  -  CASH: $99,999", sh.titleX, sh.titleY, UiTypography.TITLE_SHOP),
+                    "sidebar" to sh.sidebar, "autoEquip" to sh.autoEquip, "ready" to sh.ready,
+                )
+            shBoxes.forEach { (n, b) -> assertTrue("$tag ArmoryShop '$n' fits clamped card ${sh.card}", inside(b, sh.card, 4f, 4f)) }
+            assertNoOverlaps("$tag ArmoryShop-clamped", shBoxes)
+
+            val ms = CraterUiLayout.matchSetup(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight)
+            val msBoxes = ms.presets.mapIndexed { i, r -> "preset$i" to r } +
+                ms.slots.mapIndexed { i, r -> "slot$i" to r } +
+                listOf(
+                    "title" to leftInkBox("MATCH SETUP & PASS-AND-PLAY", ms.titleX, ms.titleY, UiTypography.TITLE_WIDE),
+                    "minus" to ms.minusPlayer, "plus" to ms.plusPlayer,
+                    "turnMode" to ms.turnMode, "biome" to ms.biome, "wall" to ms.wallMode,
+                    "dirt" to ms.dirtToggle, "weather" to ms.weatherToggle, "market" to ms.marketToggle,
+                    "back" to ms.back, "start" to ms.startBattle,
+                )
+            msBoxes.forEach { (n, b) -> assertTrue("$tag MatchSetup '$n' fits clamped card ${ms.card}", inside(b, ms.card, 4f, 4f)) }
+            assertNoOverlaps("$tag MatchSetup-clamped", msBoxes)
+
+            val camp = CraterUiLayout.campaign(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight)
+            val campBoxes = camp.stages.mapIndexed { i, r -> "stage$i" to r } +
+                listOf(
+                    "title" to leftInkBox("IRON RIDGE CAMPAIGN (15 STAGES)", camp.titleX, camp.titleY, UiTypography.TITLE_WIDE),
+                    "back" to camp.back,
+                )
+            campBoxes.forEach { (n, b) -> assertTrue("$tag Campaign '$n' fits clamped card ${camp.card}", inside(b, camp.card, 4f, 4f)) }
+            assertNoOverlaps("$tag Campaign-clamped", campBoxes)
+
+            val set = CraterUiLayout.settings(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight)
+            val setBoxes = listOf(
+                "title" to centeredInkBox("SETTINGS", set.card.centerX, set.titleY, UiTypography.TITLE_MODAL),
+                "closeX" to set.closeX,
+                "music" to set.music, "sound" to set.sound, "haptics" to set.haptics, "traj" to set.trajectory,
+                "ghost" to set.ghost, "autoFf" to set.autoFf, "motion" to set.reducedMotion, "hc" to set.highContrast,
+                "reset" to set.reset, "done" to set.done,
+            )
+            setBoxes.forEach { (n, b) -> assertTrue("$tag Settings '$n' fits clamped card ${set.card}", inside(b, set.card, 4f, 4f)) }
+            assertNoOverlaps("$tag Settings-clamped", setBoxes)
         }
     }
 }

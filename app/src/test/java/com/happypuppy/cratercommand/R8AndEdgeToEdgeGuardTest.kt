@@ -22,6 +22,31 @@ class R8AndEdgeToEdgeGuardTest {
             "AndroidLauncher must use sensorLandscape orientation",
             manifestXml.contains("sensorLandscape"),
         )
+        assertTrue(
+            "AndroidManifest.xml must declare android:appCategory=\"game\" for Android 16 large-screen support",
+            manifestXml.contains("android:appCategory=\"game\""),
+        )
+        assertTrue(
+            "AndroidLauncher configChanges must include smallestScreenSize",
+            manifestXml.contains("smallestScreenSize"),
+        )
+        assertTrue(
+            "AndroidLauncher configChanges must include uiMode",
+            manifestXml.contains("uiMode"),
+        )
+    }
+
+    @Test
+    fun androidLauncherWiresHorizontalSafeInsetsProvider() {
+        val launcherKt = File(resolveAppDir(), "src/main/java/com/happypuppy/cratercommand/AndroidLauncher.kt").readText()
+        assertTrue(
+            "AndroidLauncher must pass safeHorizontalInsetsPxProvider into PlatformBridge",
+            launcherKt.contains("safeHorizontalInsetsPxProvider"),
+        )
+        assertTrue(
+            "AndroidLauncher must read insets.left and insets.right",
+            launcherKt.contains("insets.left") && launcherKt.contains("insets.right"),
+        )
     }
 
     @Test
