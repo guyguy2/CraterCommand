@@ -19,6 +19,7 @@ import com.happypuppy.cratercommand.sim.WallMode
 import com.happypuppy.cratercommand.sim.WeatherFront
 import com.happypuppy.cratercommand.ui.GameUiPalette
 import com.happypuppy.cratercommand.ui.GameUiPrimitives
+import com.happypuppy.cratercommand.ui.UiTypography
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -399,8 +400,8 @@ class BattlefieldRenderer(
             val label = "${tank.name.take(6)}:${tank.hp}"
             GameUiPrimitives.drawCenteredText(
                 batch, font, layout, label,
-                tank.x, tank.y + 44f,
-                scale = fontScaleFactor * 0.48f,
+                tank.x, tank.y + 46f,
+                scale = fontScaleFactor * UiTypography.BATTLEFIELD_TANK_TAG,
                 color = scratchColor,
             )
         }
@@ -517,7 +518,7 @@ class BattlefieldRenderer(
         rgbToColor(tank.colorRgb, 1f, scratchColor)
         shapes.color = scratchColor
         val sx = tank.x
-        val sy = tank.y + 55f
+        val sy = tank.y + 62f
         when (tank.symbol) {
             TankSymbol.CHEVRON -> {
                 shapes.rectLine(sx - 5f, sy - 2f, sx, sy + 3f, 2f)

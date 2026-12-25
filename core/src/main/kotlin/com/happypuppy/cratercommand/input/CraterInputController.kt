@@ -4,6 +4,7 @@ import com.happypuppy.cratercommand.render.BattlefieldRenderer
 import com.happypuppy.cratercommand.sim.CraterEngine
 import com.happypuppy.cratercommand.sim.GamePhase
 import com.happypuppy.cratercommand.sim.GearId
+import com.happypuppy.cratercommand.ui.CraterUiLayout
 import com.happypuppy.cratercommand.ui.HitRect
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -50,6 +51,14 @@ class CraterInputController(
     private var hudBottomY: Float = 488f
     private var viewW: Float = 960f
     private var viewH: Float = 540f
+    private var lastLayoutKeyW: Float = -1f
+    private var lastLayoutKeyH: Float = -1f
+    private var lastSafeTop: Float = -1f
+    private var lastSafeBottom: Float = -1f
+    private var lastSafeLeft: Float = -1f
+    private var lastSafeRight: Float = -1f
+    private var lastHasGear: Boolean = false
+    private var lastHasFuel: Boolean = false
 
     private var pointerA: Int = -1
     private var pointerB: Int = -1
@@ -73,78 +82,58 @@ class CraterInputController(
     ) {
         viewW = worldW
         viewH = worldH
-        val baseY = safeBottom + 8f
-        railTopY = baseY + 68f
-        hudBottomY = worldH - safeTop - 52f
-
-        val margin = 12f
-        val leftX = safeLeft + margin
-        val rightX = worldW - safeRight - margin
-        val usableW = (rightX - leftX).coerceAtLeast(480f)
-        val btnH = 52f
 
         val tank = engine.activeTank()
         val hasGear = (tank?.gearOf(GearId.HEAT_GUIDANCE) ?: 0) > 0 ||
             (tank?.gearOf(GearId.CONTACT_TRIGGER) ?: 0) > 0
         val hasFuel = (tank?.gearOf(GearId.DRIVE_FUEL) ?: 0) > 0
 
-        val normalRequired = 128f +
-            (if (hasGear) 8f + 50f + 6f + 50f + 10f else 14f) +
-            (48f * 4 + 6f * 4 + 68f) * 2 + 14f +
-            (if (hasFuel) 48f * 2 + 6f + 10f else 10f) +
-            100f
-        val compact = usableW < normalRequired
-
-        val ammoW = if (compact) 106f else 128f
-        val fireW = if (compact) 86f else 100f
-        val gearW = if (compact) 48f else 50f
-        val stepW = 48f
-        val readoutW = if (compact) 54f else 68f
-        val gap = if (compact) 3f else 6f
-        val sectionGap = if (compact) 6f else 10f
-        val deckGap = if (compact) 8f else 14f
-
-        // Left: Ammo drawer pill
-        ammoRect.set(leftX, baseY, ammoW, btnH)
-
-        // Fire CTA on far right
-        fireRect.set(rightX - fireW, baseY, fireW, btnH + 2f)
-
-        // Drive buttons left of Fire when Fuel > 0
-        val driveRightX = fireRect.x - sectionGap
-        driveRightRect.set(driveRightX - stepW, baseY, stepW, btnH)
-        driveLeftRect.set(driveRightRect.x - gap - stepW, baseY, stepW, btnH)
-
-        // Optional Guidance/Fuse badges next to Ammo
-        guideRect.set(ammoRect.x + ammoRect.w + sectionGap, baseY, gearW, btnH)
-        fuseRect.set(guideRect.x + guideRect.w + gap, baseY, gearW, btnH)
-
-        // Center Angle & Power stepper decks
-        val centerLeft = if (hasGear) {
-            fuseRect.x + fuseRect.w + sectionGap
-        } else {
-            ammoRect.x + ammoRect.w + deckGap
+        if (worldW == lastLayoutKeyW &&
+            worldH == lastLayoutKeyH &&
+            safeTop == lastSafeTop &&
+            safeBottom == lastSafeBottom &&
+            safeLeft == lastSafeLeft &&
+            safeRight == lastSafeRight &&
+            hasGear == lastHasGear &&
+            hasFuel == lastHasFuel
+        ) {
+            return
         }
-        val centerRight = if (hasFuel) driveLeftRect.x - sectionGap else fireRect.x - sectionGap
-        val deckW = stepW * 4 + gap * 4 + readoutW
-        val totalDecksW = deckW * 2 + deckGap
-        val decksStart = (centerLeft + (centerRight - centerLeft - totalDecksW) * 0.5f)
-            .coerceAtLeast(centerLeft)
+        lastLayoutKeyW = worldW
+        lastLayoutKeyH = worldH
+        lastSafeTop = safeTop
+        lastSafeBottom = safeBottom
+        lastSafeLeft = safeLeft
+        lastSafeRight = safeRight
+        lastHasGear = hasGear
+        lastHasFuel = hasFuel
 
-        // Angle deck on left
-        angMinus5Rect.set(decksStart, baseY, stepW, btnH)
-        angMinus1Rect.set(angMinus5Rect.x + stepW + gap, baseY, stepW, btnH)
-        val angReadoutEnd = angMinus1Rect.x + stepW + readoutW
-        angPlus1Rect.set(angReadoutEnd, baseY, stepW, btnH)
-        angPlus5Rect.set(angPlus1Rect.x + stepW + gap, baseY, stepW, btnH)
-
-        // Power deck on right
-        val pwrStart = angPlus5Rect.x + stepW + deckGap
-        pwrMinus25Rect.set(pwrStart, baseY, stepW, btnH)
-        pwrMinus5Rect.set(pwrMinus25Rect.x + stepW + gap, baseY, stepW, btnH)
-        val pwrReadoutEnd = pwrMinus5Rect.x + stepW + readoutW
-        pwrPlus5Rect.set(pwrReadoutEnd, baseY, stepW, btnH)
-        pwrPlus25Rect.set(pwrPlus5Rect.x + stepW + gap, baseY, stepW, btnH)
+        val rail = CraterUiLayout.bottomRail(
+            worldW = worldW,
+            worldH = worldH,
+            safeTop = safeTop,
+            safeBottom = safeBottom,
+            safeLeft = safeLeft,
+            safeRight = safeRight,
+            hasGear = hasGear,
+            hasFuel = hasFuel,
+        )
+        railTopY = rail.railTopY
+        hudBottomY = rail.hudBottomY
+        ammoRect.set(rail.ammo)
+        guideRect.set(rail.guide)
+        fuseRect.set(rail.fuse)
+        angMinus5Rect.set(rail.angMinus5)
+        angMinus1Rect.set(rail.angMinus1)
+        angPlus1Rect.set(rail.angPlus1)
+        angPlus5Rect.set(rail.angPlus5)
+        pwrMinus25Rect.set(rail.pwrMinus25)
+        pwrMinus5Rect.set(rail.pwrMinus5)
+        pwrPlus5Rect.set(rail.pwrPlus5)
+        pwrPlus25Rect.set(rail.pwrPlus25)
+        driveLeftRect.set(rail.driveLeft)
+        driveRightRect.set(rail.driveRight)
+        fireRect.set(rail.fire)
     }
 
     fun reset() {

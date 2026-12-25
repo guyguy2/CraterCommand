@@ -27,6 +27,7 @@ import com.happypuppy.cratercommand.ui.CraterHudAndModals
 import com.happypuppy.cratercommand.ui.GameUiPalette
 import com.happypuppy.cratercommand.ui.HudAction
 import com.happypuppy.cratercommand.ui.StartupSplashController
+import com.happypuppy.cratercommand.ui.UiTypography
 
 class CraterCommandGdxGame(
     private val bridge: PlatformBridge = PlatformBridge(),
@@ -40,7 +41,7 @@ class CraterCommandGdxGame(
     private lateinit var batch: SpriteBatch
     private lateinit var shapes: ShapeRenderer
     private lateinit var font: BitmapFont
-    private var fontScaleFactor: Float = 0.48f
+    private var fontScaleFactor: Float = UiTypography.ARCADE_FONT_SCALE_FACTOR
 
     private lateinit var store: PreferencesStore
     private lateinit var save: SaveState
@@ -79,13 +80,13 @@ class CraterCommandGdxGame(
                 setUseIntegerPositions(false)
                 setFixedWidthGlyphs("0123456789")
             }
-            fontScaleFactor = 0.72f
+            fontScaleFactor = UiTypography.ARCADE_FONT_SCALE_FACTOR
         } else {
             font = BitmapFont().apply {
                 region.texture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
                 setFixedWidthGlyphs("0123456789")
             }
-            fontScaleFactor = 1.15f
+            fontScaleFactor = UiTypography.FALLBACK_FONT_SCALE_FACTOR
         }
 
         store = storeFactory()

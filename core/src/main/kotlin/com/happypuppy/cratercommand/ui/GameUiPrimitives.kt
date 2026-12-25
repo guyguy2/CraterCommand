@@ -42,6 +42,11 @@ data class HitRect(
         return this
     }
 
+    fun set(other: HitRect): HitRect = set(other.x, other.y, other.w, other.h)
+
+    val centerX: Float get() = x + w * 0.5f
+    val centerY: Float get() = y + h * 0.5f
+
     fun contains(px: Float, py: Float): Boolean =
         px >= x && px <= x + w && py >= y && py <= y + h
 }
@@ -132,7 +137,12 @@ object GameUiPrimitives {
         font.data.setScale(scale)
         font.color = color
         layout.setText(font, text)
-        font.draw(batch, layout, centerX - layout.width * 0.5f, centerY + layout.height * 0.5f)
+        font.draw(
+            batch,
+            layout,
+            centerX - layout.width * 0.5f,
+            centerY + layout.height * 0.5f + UiTypography.opticalYOffset(scale),
+        )
     }
 
     fun drawLeftText(
@@ -148,7 +158,12 @@ object GameUiPrimitives {
         font.data.setScale(scale)
         font.color = color
         layout.setText(font, text)
-        font.draw(batch, layout, leftX, centerY + layout.height * 0.5f)
+        font.draw(
+            batch,
+            layout,
+            leftX,
+            centerY + layout.height * 0.5f + UiTypography.opticalYOffset(scale),
+        )
     }
 
     fun drawRightText(
@@ -164,6 +179,11 @@ object GameUiPrimitives {
         font.data.setScale(scale)
         font.color = color
         layout.setText(font, text)
-        font.draw(batch, layout, rightX - layout.width, centerY + layout.height * 0.5f)
+        font.draw(
+            batch,
+            layout,
+            rightX - layout.width,
+            centerY + layout.height * 0.5f + UiTypography.opticalYOffset(scale),
+        )
     }
 }
