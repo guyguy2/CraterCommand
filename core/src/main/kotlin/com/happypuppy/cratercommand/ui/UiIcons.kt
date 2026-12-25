@@ -49,6 +49,68 @@ object UiIcons {
     }
 
     /**
+     * Artillery target crosshair icon for AIM mode.
+     */
+    fun drawCrosshairIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        val rOut = 8.4f * scale
+        val rIn = 6.0f * scale
+        val tickOut = 11.4f * scale
+        val tickIn = 4.2f * scale
+        val thick = 2.4f * scale
+
+        shapes.color = color
+        shapes.circle(cx, cy, rOut, 20)
+        shapes.color = bgCutout
+        shapes.circle(cx, cy, rIn, 18)
+
+        shapes.color = color
+        // Four cardinal reticle ticks
+        shapes.rect(cx - thick * 0.5f, cy + tickIn, thick, tickOut - tickIn)
+        shapes.rect(cx - thick * 0.5f, cy - tickOut, thick, tickOut - tickIn)
+        shapes.rect(cx + tickIn, cy - thick * 0.5f, tickOut - tickIn, thick)
+        shapes.rect(cx - tickOut, cy - thick * 0.5f, tickOut - tickIn, thick)
+        // Center aiming pip
+        shapes.circle(cx, cy, 2.1f * scale, 10)
+    }
+
+    /**
+     * 4-way pan / move-map arrows icon for MAP mode.
+     */
+    fun drawMovePanIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        scale: Float = 1f,
+    ) {
+        val shaftHalf = 7.4f * scale
+        val thick = 2.4f * scale
+        val tip = 11.2f * scale
+        val base = 6.2f * scale
+        val barb = 3.8f * scale
+
+        shapes.color = color
+        // Crossed shafts
+        shapes.rect(cx - shaftHalf, cy - thick * 0.5f, shaftHalf * 2f, thick)
+        shapes.rect(cx - thick * 0.5f, cy - shaftHalf, thick, shaftHalf * 2f)
+        // Top arrow
+        shapes.triangle(cx, cy + tip, cx - barb, cy + base, cx + barb, cy + base)
+        // Bottom arrow
+        shapes.triangle(cx, cy - tip, cx - barb, cy - base, cx + barb, cy - base)
+        // Right arrow
+        shapes.triangle(cx + tip, cy, cx + base, cy + barb, cx + base, cy - barb)
+        // Left arrow
+        shapes.triangle(cx - tip, cy, cx - base, cy + barb, cx - base, cy - barb)
+    }
+
+    /**
      * Camera viewfinder icon (auto camera) or expand/fit-frame corners icon (manual camera mode).
      */
     fun drawCameraOrFitIcon(

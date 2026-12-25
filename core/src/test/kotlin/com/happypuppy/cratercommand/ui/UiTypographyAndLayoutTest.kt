@@ -529,7 +529,7 @@ class UiTypographyAndLayoutTest {
         for (vp in viewports) {
             val tag = "${vp.worldW}x${vp.worldH}"
             val top = CraterUiLayout.topHud(vp.worldW, vp.worldH, vp.safeTop, vp.safeLeft, vp.safeRight)
-            assertTouchFloor("$tag TopHUD", listOf("ff" to top.ffBtn, "cam" to top.camBtn, "pause" to top.pauseBtn))
+            assertTouchFloor("$tag TopHUD", listOf("ff" to top.ffBtn, "cam" to top.camBtn, "pause" to top.pauseBtn, "fit" to top.fitBtn, "modePill" to top.modePill))
             val headerBox = leftInkBox("COMMANDER HP:100 $99,999 R10/10", top.tankHeaderX, top.topBarY + top.topBarH * 0.5f, UiTypography.HUD_TOP_BAR)
             for (wf in WeatherFront.entries) {
                 val windText = "WIND 90 [CONCRETE]${UiTypography.compactWeatherLabel(wf.name)}"
@@ -542,7 +542,22 @@ class UiTypographyAndLayoutTest {
                     "pause" to top.pauseBtn,
                 ))
             }
+            assertNoOverlaps("$tag TopHUD-Floating", listOf("modePill" to top.modePill, "fit" to top.fitBtn))
             assertTrue("$tag FF icon+label fits", inside(centeredInkBox("4X", top.ffBtn.centerX + 10.5f, top.ffBtn.centerY, UiTypography.HUD_TOP_BTN), top.ffBtn, 4f, 4f))
+            assertTrue("$tag AIM icon+label fits", inside(centeredInkBox("AIM", top.camBtn.centerX + 12f, top.camBtn.centerY, UiTypography.HUD_TOP_BTN), top.camBtn, 4f, 4f))
+            assertTrue("$tag MAP icon+label fits", inside(centeredInkBox("MAP", top.camBtn.centerX + 12f, top.camBtn.centerY, UiTypography.HUD_TOP_BTN), top.camBtn, 4f, 4f))
+            assertTrue("$tag FIT icon+label fits", inside(centeredInkBox("FIT", top.fitBtn.centerX + 12f, top.fitBtn.centerY, UiTypography.HUD_TOP_BTN), top.fitBtn, 4f, 4f))
+            for (banner in listOf(
+                "SWIPE: MOVE MAP  |  TAP TO AIM",
+                "PINCH ZOOM 2.5X  |  DRAG TO PAN",
+                "AIMING GUN  |  RELEASE & TAP FIRE",
+                "DRAG RING: AIM  |  OUTSIDE: PAN",
+            )) {
+                assertTrue(
+                    "$tag ModeBanner '$banner' fits modePill ${top.modePill}",
+                    inside(centeredInkBox(banner, top.modePill.centerX, top.modePill.centerY, UiTypography.HUD_WIND_BAR), top.modePill, 8f, 4f),
+                )
+            }
 
             // Bottom Command Rail with all optional gear + fuel equipped (worst-case compact stress test)
             for (combo in listOf(false to false, true to true)) {

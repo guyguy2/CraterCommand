@@ -745,7 +745,7 @@ class CraterEngine {
                         }
                     }
 
-                    val hopAgain = resolveProjectileDetonation(p, outcome.x, outcome.y, newlySpawned)
+                    val hopAgain = resolveProjectileDetonation(p, outcome.x, outcome.y, outcome.hitTankIndex, newlySpawned)
                     if (!hopAgain) {
                         p.alive = false
                         iter.remove()
@@ -815,10 +815,19 @@ class CraterEngine {
         proj: ProjectileState,
         x: Float,
         y: Float,
+        hitTankIndex: Int,
         outSpawned: MutableList<ProjectileState>,
     ): Boolean {
         val spec = OrdnanceCatalog.weapon(proj.weaponId)
         val owner = tanks.getOrNull(proj.ownerIndex)
+        val hitTank = if (hitTankIndex >= 0) tanks.getOrNull(hitTankIndex) else null
+        // Anchor craters closer to the ground on direct tank impacts so shells hitting the upper
+        // hull still carve a clear Scorched-Earth crater beneath the target tank.
+        val craterY = if (hitTank != null) {
+            if (hitTank.shieldHp <= 0) minOf(y, hitTank.y + 4f) else minOf(y, hitTank.y + 8f)
+        } else {
+            y
+        }
 
         // Collect supply crates hit by blast
         for (crate in crates) {
@@ -868,7 +877,7 @@ class CraterEngine {
             }
             WeaponBehavior.NAPALM -> {
                 val caches = mutableListOf<Pair<Float, Float>>()
-                terrain.carveCrater(x, y, spec.blastRadius * 0.65f, vaporizeBedrock = false, breachedCaches = caches)
+                terrain.carveCrater(x, craterY, spec.blastRadius * 0.65f, vaporizeBedrock = false, breachedCaches = caches)
                 applyBlastDamage(x, y, spec.blastRadius, spec.maxDamage, proj.ownerIndex, isPlasma = false, knockbackScale = 0.5f)
                 val emberCount = if (proj.weaponId == WeaponId.INFERNO_GEL) 18 else 12
                 for (i in 0 until emberCount) {
@@ -890,7 +899,7 @@ class CraterEngine {
             }
             WeaponBehavior.SKIPPER -> {
                 val caches = mutableListOf<Pair<Float, Float>>()
-                terrain.carveCrater(x, y, spec.blastRadius, vaporizeBedrock = false, breachedCaches = caches)
+                terrain.carveCrater(x, craterY, spec.blastRadius, vaporizeBedrock = false, breachedCaches = caches)
                 applyBlastDamage(x, y, spec.blastRadius, spec.maxDamage, proj.ownerIndex, isPlasma = false, knockbackScale = 0.85f)
                 shockwaves.add(ShockwaveFx(x, y, spec.blastRadius, 0.25f, 0.25f, 0xF59E0B))
                 eventQueue.add(SimEvent.Explosion(x, y, spec.blastRadius, isNuke = false))
@@ -913,7 +922,7 @@ class CraterEngine {
             else -> {
                 val vaporizeBedrock = spec.blastRadius >= 34f || spec.behavior == WeaponBehavior.SANDHOG_DRILL
                 val caches = mutableListOf<Pair<Float, Float>>()
-                terrain.carveCrater(x, y, spec.blastRadius, vaporizeBedrock = vaporizeBedrock, breachedCaches = caches)
+                terrain.carveCrater(x, craterY, spec.blastRadius, vaporizeBedrock = vaporizeBedrock, breachedCaches = caches)
 
                 var dmg = spec.maxDamage
                 if (spec.behavior == WeaponBehavior.PLASMA_ORB && owner != null && owner.gearOf(GearId.POWER_CELL) > 0) {
@@ -1035,6 +1044,8 @@ class CraterEngine {
             if (attacker != null && attacker.index != target.index) {
                 economy.awardKillBounty(attacker)
             }
+            // Destroyed tanks cook off and blast a charred crater beneath their wreck.
+            terrain.carveCrater(target.x, target.y, 26f, vaporizeBedrock = false, breachedCaches = null)
             eventQueue.add(SimEvent.TankDestroyed(target.index, attackerIndex, target.x, target.y + 8f))
             eventQueue.add(SimEvent.DamagePopup(target.x, target.y + 52f, "DESTROYED!", 0xF59E0B))
         }

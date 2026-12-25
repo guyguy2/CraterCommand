@@ -7,6 +7,8 @@ import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.MathUtils
+import com.happypuppy.cratercommand.sim.ArenaSwipeLogic
+import com.happypuppy.cratercommand.sim.ArenaSwipeMode
 import com.happypuppy.cratercommand.sim.BallisticsSystem
 import com.happypuppy.cratercommand.sim.Biome
 import com.happypuppy.cratercommand.sim.CraterEngine
@@ -113,13 +115,70 @@ class BattlefieldRenderer(
     var cameraZoom = 1.0f
     var cameraX = TerrainField.WORLD_W * 0.5f
     var cameraY = TerrainField.WORLD_H * 0.45f
-    var manualCameraMode = false
+    var swipeMode: ArenaSwipeMode = ArenaSwipeMode.AIM_GUN
+    var manualCameraView = false
+
+    // Precomputed 0..180 deg protractor arc table (18 segments, zero per-frame trig)
+    private val protractorCos = FloatArray(19) { i -> cos((i * 10.0) * PI / 180.0).toFloat() }
+    private val protractorSin = FloatArray(19) { i -> sin((i * 10.0) * PI / 180.0).toFloat() }
+    private var cachedAimAngle = -1
+    private var cachedAimPower = -1
+    private var cachedAimBadge = ""
+
+    fun isZoomedIn(viewW: Float, viewH: Float): Boolean {
+        val fitZoom = computeFitZoom(viewW, viewH)
+        return cameraZoom < fitZoom * ArenaSwipeLogic.ZOOMED_IN_THRESHOLD_RATIO
+    }
+
+    fun zoomDisplayRatio(viewW: Float, viewH: Float): Float {
+        val fitZoom = computeFitZoom(viewW, viewH)
+        return (fitZoom / cameraZoom.coerceAtLeast(0.1f)).coerceIn(0.8f, 3.5f)
+    }
 
     fun resetCamera(viewW: Float, viewH: Float) {
-        manualCameraMode = false
+        swipeMode = ArenaSwipeMode.AIM_GUN
+        manualCameraView = false
         cameraZoom = computeFitZoom(viewW, viewH)
         cameraX = TerrainField.WORLD_W * 0.5f
         cameraY = computeFitCenterY(viewH, cameraZoom)
+    }
+
+    fun onShotFired() {
+        swipeMode = ArenaSwipeMode.AIM_GUN
+        manualCameraView = false
+    }
+
+    fun toggleSwipeMode(
+        activeTankX: Float?,
+        activeTankY: Float?,
+        viewW: Float,
+        viewH: Float,
+    ) {
+        if (swipeMode == ArenaSwipeMode.AIM_GUN) {
+            swipeMode = ArenaSwipeMode.PAN_MAP
+            manualCameraView = true
+            // If currently zoomed all the way out, zoom in gently so 1-finger panning moves smoothly right away
+            if (!isZoomedIn(viewW, viewH)) {
+                val fitZoom = computeFitZoom(viewW, viewH)
+                cameraZoom = (fitZoom * ArenaSwipeLogic.MAP_MODE_INSPECT_ZOOM_RATIO).coerceIn(0.45f, fitZoom)
+                if (activeTankX != null && activeTankY != null) {
+                    cameraX = activeTankX
+                    cameraY = activeTankY + 60f
+                }
+                clampCameraToWorld(viewW, viewH)
+            }
+        } else {
+            swipeMode = ArenaSwipeMode.AIM_GUN
+            // If the player panned away so their active tank is off-screen, snap back to full view so they can aim immediately
+            if (activeTankX != null && activeTankY != null) {
+                val halfVisW = viewW * cameraZoom * 0.46f
+                val halfVisH = viewH * cameraZoom * 0.46f
+                val tankVisible = abs(activeTankX - cameraX) <= halfVisW && abs((activeTankY + 14f) - cameraY) <= halfVisH
+                if (!tankVisible) {
+                    resetCamera(viewW, viewH)
+                }
+            }
+        }
     }
 
     fun computeFitZoom(viewW: Float, viewH: Float): Float {
@@ -133,13 +192,26 @@ class BattlefieldRenderer(
         return (visibleH * 0.38f).coerceIn(180f, TerrainField.WORLD_H * 0.5f)
     }
 
+    private fun clampCameraToWorld(viewW: Float, viewH: Float) {
+        val halfVisW = viewW * cameraZoom * 0.5f
+        val halfVisH = viewH * cameraZoom * 0.5f
+        val minCamX = halfVisW.coerceAtMost(TerrainField.WORLD_W * 0.5f)
+        val maxCamX = (TerrainField.WORLD_W - halfVisW).coerceAtLeast(TerrainField.WORLD_W * 0.5f)
+        val minCamY = computeFitCenterY(viewH, cameraZoom).coerceAtMost(halfVisH).coerceAtLeast(110f)
+        val maxCamY = (TerrainField.WORLD_H - halfVisH).coerceAtLeast(minCamY)
+        cameraX = cameraX.coerceIn(minCamX, maxCamX)
+        cameraY = cameraY.coerceIn(minCamY, maxCamY)
+    }
+
     fun adjustCamera(deltaZoom: Float, deltaWorldX: Float, deltaWorldY: Float, viewW: Float, viewH: Float) {
         val fitZoom = computeFitZoom(viewW, viewH)
         if (deltaZoom != 0f) {
-            cameraZoom = (cameraZoom * deltaZoom).coerceIn(0.45f, fitZoom * 1.15f)
+            cameraZoom = (cameraZoom * deltaZoom).coerceIn(0.45f, fitZoom)
         }
-        cameraX = (cameraX + deltaWorldX).coerceIn(140f, TerrainField.WORLD_W - 140f)
-        cameraY = (cameraY + deltaWorldY).coerceIn(110f, TerrainField.WORLD_H - 90f)
+        cameraX += deltaWorldX
+        cameraY += deltaWorldY
+        clampCameraToWorld(viewW, viewH)
+        manualCameraView = isZoomedIn(viewW, viewH) || swipeMode == ArenaSwipeMode.PAN_MAP
     }
 
     fun onSimEvents(events: List<SimEvent>, reducedMotion: Boolean) {
@@ -699,8 +771,8 @@ class BattlefieldRenderer(
             pop.vy *= (1f - 1.4f * dt).coerceIn(0.8f, 1f)
         }
 
-        // Gentle auto-follow when not in manual camera mode
-        if (!manualCameraMode) {
+        // Gentle auto-follow when not in manual camera view
+        if (!manualCameraView && swipeMode == ArenaSwipeMode.AIM_GUN) {
             val fitZoom = computeFitZoom(viewW, viewH)
             val targetZoom: Float
             val targetX: Float
@@ -744,6 +816,7 @@ class BattlefieldRenderer(
         showTrajectoryStub: Boolean,
         showGhostArc: Boolean,
         reducedMotion: Boolean,
+        isActivelyAiming: Boolean = false,
     ) {
         terrainRenderer.syncIfDirty(engine.terrain)
 
@@ -795,6 +868,21 @@ class BattlefieldRenderer(
                 if (tank.alive && tank.isHuman && engine.projectiles.isEmpty()) {
                     drawAimPreviewStub(shapes, tank, engine.valleyWind, engine.config.gravity, engine.config.viscosity, engine.currentWeather)
                 }
+            }
+        }
+
+        // Tactile direct-manipulation Aim Protractor Ring & Reticle Handle on active human tank
+        val zoomedIn = isZoomedIn(viewW, viewH)
+        engine.activeTank()?.let { tank ->
+            if (tank.alive && tank.isHuman && engine.projectiles.isEmpty()) {
+                drawTankAimOverlay(
+                    shapes = shapes,
+                    tank = tank,
+                    aimModeActive = swipeMode == ArenaSwipeMode.AIM_GUN,
+                    isZoomedIn = zoomedIn,
+                    isActivelyAiming = isActivelyAiming,
+                    reducedMotion = reducedMotion,
+                )
             }
         }
 
@@ -1033,6 +1121,31 @@ class BattlefieldRenderer(
                 color = scratchColor.set(pop.color.r, pop.color.g, pop.color.b, alpha),
             )
         }
+
+        // Live floating angle/power readout right beside the reticle while actively dragging to aim
+        if (isActivelyAiming && swipeMode == ArenaSwipeMode.AIM_GUN) {
+            engine.activeTank()?.let { tank ->
+                if (tank.alive && tank.isHuman && engine.projectiles.isEmpty()) {
+                    val (hx, hy) = ArenaSwipeLogic.aimHandleWorldPos(tank.x, tank.y, tank.angleDeg, tank.power)
+                    val label = aimBadgeText(tank.angleDeg, tank.power)
+                    val badgeY = (hy + 26f).coerceAtMost(TerrainField.WORLD_H - 22f)
+                    val badgeX = hx.coerceIn(78f, TerrainField.WORLD_W - 78f)
+                    val badgeScale = fontScaleFactor * UiTypography.BATTLEFIELD_TANK_TAG * 1.05f
+                    GameUiPrimitives.drawCenteredText(
+                        batch, font, layout, label,
+                        badgeX + 1.4f, badgeY - 1.4f,
+                        scale = badgeScale,
+                        color = scratchColor.set(0.03f, 0.05f, 0.10f, 0.92f),
+                    )
+                    GameUiPrimitives.drawCenteredText(
+                        batch, font, layout, label,
+                        badgeX, badgeY,
+                        scale = badgeScale,
+                        color = GameUiPalette.ACCENT_WARN,
+                    )
+                }
+            }
+        }
         batch.end()
 
         // 4. Optional brief detonation sky flash (for heavy/nuke blasts, disabled under reducedMotion)
@@ -1199,6 +1312,104 @@ class BattlefieldRenderer(
             val b = pts[minOf(i + 1, pts.size - 1)]
             shapes.rectLine(a.x, a.y, b.x, b.y, 1.8f)
         }
+    }
+
+    private fun aimBadgeText(angleDeg: Int, power: Int): String {
+        if (angleDeg != cachedAimAngle || power != cachedAimPower) {
+            cachedAimAngle = angleDeg
+            cachedAimPower = power
+            cachedAimBadge = "ANG $angleDeg | PWR $power"
+        }
+        return cachedAimBadge
+    }
+
+    private fun drawTankAimOverlay(
+        shapes: ShapeRenderer,
+        tank: TankState,
+        aimModeActive: Boolean,
+        isZoomedIn: Boolean,
+        isActivelyAiming: Boolean,
+        reducedMotion: Boolean,
+    ) {
+        val pivotX = tank.x
+        val pivotY = tank.y + 14f
+        val (hx, hy) = ArenaSwipeLogic.aimHandleWorldPos(tank.x, tank.y, tank.angleDeg, tank.power)
+        val pulse = if (reducedMotion) 1f else (0.86f + 0.14f * sin(animTime * 4.5f))
+
+        // In PAN_MAP mode, dim the aim sightline so the player visually sees the turret is locked
+        if (!aimModeActive) {
+            shapes.color = scratchColor.set(0.58f, 0.64f, 0.72f, 0.24f)
+            shapes.rectLine(pivotX, pivotY, hx, hy, 1.4f)
+            drawHollowRing(shapes, hx, hy, 8f, 1.4f, scratchColor)
+            return
+        }
+
+        val ringColor = if (isActivelyAiming) GameUiPalette.ACCENT_WARN else GameUiPalette.ACCENT_PRIMARY
+
+        // 1. When zoomed in (or actively dragging), show the visible Aim Zone boundary around the tank
+        if (isZoomedIn || isActivelyAiming) {
+            val zoneAlpha = if (isActivelyAiming) 0.42f else 0.24f * pulse
+            scratchColor.set(ringColor.r, ringColor.g, ringColor.b, zoneAlpha)
+            drawHollowRing(shapes, pivotX, pivotY, ArenaSwipeLogic.AIM_RING_RADIUS_WORLD, if (isActivelyAiming) 2.2f else 1.6f, scratchColor)
+        }
+
+        // 2. Semicircular turret protractor arc (0..180 deg) with 45/90/135 deg tick marks
+        val protractorR = 46f
+        val arcAlpha = if (isActivelyAiming) 0.72f else 0.34f
+        shapes.color = scratchColor.set(ringColor.r, ringColor.g, ringColor.b, arcAlpha)
+        for (i in 0 until 18) {
+            val x1 = pivotX + protractorCos[i] * protractorR
+            val y1 = pivotY + protractorSin[i] * protractorR
+            val x2 = pivotX + protractorCos[i + 1] * protractorR
+            val y2 = pivotY + protractorSin[i + 1] * protractorR
+            shapes.rectLine(x1, y1, x2, y2, if (isActivelyAiming) 2.0f else 1.4f)
+        }
+        // Cardinal degree ticks (45, 90, 135 deg -> indices 4/5 midpoint approximated at 45/90/135)
+        for (deg in intArrayOf(45, 90, 135)) {
+            val rad = deg * (PI.toFloat() / 180f)
+            val cx = cos(rad)
+            val sy = sin(rad)
+            shapes.rectLine(
+                pivotX + cx * (protractorR - 4f),
+                pivotY + sy * (protractorR - 4f),
+                pivotX + cx * (protractorR + 4f),
+                pivotY + sy * (protractorR + 4f),
+                1.6f,
+            )
+        }
+
+        // 3. Aim vector line from turret pivot to the draggable Aim Reticle Handle
+        val dx = hx - pivotX
+        val dy = hy - pivotY
+        if (isActivelyAiming) {
+            shapes.color = scratchColor.set(GameUiPalette.ACCENT_WARN.r, GameUiPalette.ACCENT_WARN.g, GameUiPalette.ACCENT_WARN.b, 0.85f)
+            shapes.rectLine(pivotX, pivotY, hx, hy, 2.4f)
+        } else {
+            shapes.color = scratchColor.set(ringColor.r, ringColor.g, ringColor.b, 0.45f)
+            val dashes = 7
+            for (d in 1 until dashes) {
+                val t0 = d.toFloat() / dashes.toFloat()
+                val t1 = (d + 0.48f) / dashes.toFloat()
+                shapes.rectLine(pivotX + dx * t0, pivotY + dy * t0, pivotX + dx * t1, pivotY + dy * t1, 1.6f)
+            }
+        }
+
+        // 4. Tactile Crosshair Reticle Handle at (hx, hy)
+        val handleR = if (isActivelyAiming) 15f else 12f * pulse
+        val handleThick = if (isActivelyAiming) 2.6f else 2.0f
+        val handleAlpha = if (isActivelyAiming) 0.96f else 0.76f
+        shapes.color = scratchColor.set(0.05f, 0.08f, 0.16f, if (isActivelyAiming) 0.55f else 0.35f)
+        shapes.circle(hx, hy, handleR, 18)
+        scratchColor.set(ringColor.r, ringColor.g, ringColor.b, handleAlpha)
+        drawHollowRing(shapes, hx, hy, handleR, handleThick, scratchColor)
+        shapes.color = scratchColor
+        val tickIn = handleR * 0.45f
+        val tickOut = handleR + 5.5f
+        shapes.rectLine(hx - tickOut, hy, hx - tickIn, hy, handleThick)
+        shapes.rectLine(hx + tickIn, hy, hx + tickOut, hy, handleThick)
+        shapes.rectLine(hx, hy - tickOut, hx, hy - tickIn, handleThick)
+        shapes.rectLine(hx, hy + tickIn, hx, hy + tickOut, handleThick)
+        shapes.circle(hx, hy, 2.5f, 10)
     }
 
     private fun drawAimPreviewStub(

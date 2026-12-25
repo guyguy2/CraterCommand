@@ -17,7 +17,11 @@ import kotlin.math.sin
  * Zero allocations inside syncIfDirty().
  */
 class TerrainPixmapRenderer {
-    private val pixmap = Pixmap(TerrainField.GRID_W, TerrainField.GRID_H, Pixmap.Format.RGBA8888)
+    // Blending.None is critical: default SourceOver turns drawPixel(..., 0x00000000) into a no-op
+    // and prevents carved craters or falling dirt from ever erasing terrain pixels.
+    private val pixmap = Pixmap(TerrainField.GRID_W, TerrainField.GRID_H, Pixmap.Format.RGBA8888).apply {
+        blending = Pixmap.Blending.None
+    }
     val texture: Texture = Texture(pixmap).apply {
         setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
     }
@@ -100,8 +104,8 @@ class TerrainPixmapRenderer {
 
         // Crisp 16-bit directional beveling on exposed edges & overhangs
         if (mat != TerrainField.MAT_BRIDGE && mat != TerrainField.MAT_CACHE) {
-            if (depthAbove == 0 && mat != TerrainField.MAT_TOPSOIL) {
-                // Freshly exposed subsoil/bedrock rim inside a crater gets subtle sky-light bevel
+            if (depthAbove == 0 && mat != TerrainField.MAT_TOPSOIL && scorchLevel == TerrainField.SCORCH_NONE) {
+                // Freshly exposed unscorched subsoil/bedrock gets subtle sky-light bevel
                 rgba = adjustBrightness(rgba, 118)
             } else if (leftExposed && !rightExposed) {
                 // Top-left directional sun highlight on left-facing cliffs
@@ -289,9 +293,9 @@ class TerrainPixmapRenderer {
 
         return when (scorchLevel) {
             TerrainField.SCORCH_SINGE -> {
-                val nr = (r * 72) / 100
-                val ng = (g * 66) / 100
-                val nb = (b * 60) / 100
+                val nr = (r * 62) / 100
+                val ng = (g * 56) / 100
+                val nb = (b * 50) / 100
                 (nr shl 24) or (ng shl 16) or (nb shl 8) or 0xFF
             }
             TerrainField.SCORCH_EMBER -> {
@@ -301,17 +305,17 @@ class TerrainPixmapRenderer {
                 } else if (bayer < 2) {
                     0xFACC15FF.toInt()
                 } else {
-                    val nr = (r * 34 + 28).coerceAtMost(255)
-                    val ng = (g * 26 + 10).coerceAtMost(255)
-                    val nb = (b * 22).coerceAtMost(255)
+                    val nr = (r * 28 + 24).coerceAtMost(255)
+                    val ng = (g * 20 + 8).coerceAtMost(255)
+                    val nb = (b * 18).coerceAtMost(255)
                     (nr shl 24) or (ng shl 16) or (nb shl 8) or 0xFF
                 }
             }
             else -> { // SCORCH_CHAR
-                val factor = if (bayer < 6) 30 else 40
+                val factor = if (bayer < 6) 22 else 32
                 val nr = (r * factor) / 100
-                val ng = (g * (factor - 3).coerceAtLeast(18)) / 100
-                val nb = (b * (factor - 6).coerceAtLeast(14)) / 100
+                val ng = (g * (factor - 4).coerceAtLeast(14)) / 100
+                val nb = (b * (factor - 7).coerceAtLeast(10)) / 100
                 (nr shl 24) or (ng shl 16) or (nb shl 8) or 0xFF
             }
         }

@@ -330,18 +330,19 @@ class TerrainField {
         val rCells = ceilDiv(radiusWorld, CELL_SIZE)
         val rFloat = radiusWorld / CELL_SIZE
         val rSq = rFloat * rFloat
-        val innerScorch = rFloat + 1.8f
+        val innerScorch = rFloat + 2.2f
         val innerScorchSq = innerScorch * innerScorch
-        val outerScorch = rFloat + 3.4f
+        val outerScorch = rFloat + 4.4f
         val outerScorchSq = outerScorch * outerScorch
-        val hotBlast = radiusWorld >= 44f
+        val hotBlast = radiusWorld >= 40f
 
-        val x0 = max(0, cx - rCells - 4)
-        val x1 = min(GRID_W - 1, cx + rCells + 4)
-        val y0 = max(0, cy - rCells - 4)
-        val y1 = min(GRID_H - 1, cy + rCells + 4)
+        val x0 = max(0, cx - rCells - 5)
+        val x1 = min(GRID_W - 1, cx + rCells + 5)
+        val y0 = max(0, cy - rCells - 5)
+        val y1 = min(GRID_H - 1, cy + rCells + 5)
 
         var removed = 0
+        var scorched = 0
         var cacheTriggered = false
 
         for (gy in y0..y1) {
@@ -368,19 +369,30 @@ class TerrainField {
                         removed++
                     } else if (d2 <= outerScorchSq) {
                         val level: Byte = if (hotBlast) SCORCH_EMBER else SCORCH_CHAR
-                        if (scorch[idx] < level) scorch[idx] = level
+                        if (scorch[idx] < level) {
+                            scorch[idx] = level
+                            scorched++
+                        }
                     }
                 } else if (d2 <= innerScorchSq) {
                     val level: Byte = if (hotBlast) SCORCH_EMBER else SCORCH_CHAR
-                    if (scorch[idx] < level) scorch[idx] = level
+                    if (scorch[idx] < level) {
+                        scorch[idx] = level
+                        scorched++
+                    }
                 } else if (d2 <= outerScorchSq) {
-                    if (scorch[idx] < SCORCH_SINGE) scorch[idx] = SCORCH_SINGE
+                    if (scorch[idx] < SCORCH_SINGE) {
+                        scorch[idx] = SCORCH_SINGE
+                        scorched++
+                    }
                 }
             }
         }
 
-        if (removed > 0) {
+        if (removed > 0 || scorched > 0) {
             markDirtyBox(x0, y0, x1, y1)
+        }
+        if (removed > 0) {
             markSlumpColumns(x0, x1)
         }
         return removed

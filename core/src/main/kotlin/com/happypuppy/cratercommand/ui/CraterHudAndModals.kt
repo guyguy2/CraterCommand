@@ -9,7 +9,9 @@ import com.happypuppy.cratercommand.PlatformBridge
 import com.happypuppy.cratercommand.input.CraterInputController
 import com.happypuppy.cratercommand.render.BattlefieldRenderer
 import com.happypuppy.cratercommand.render.CraterSprites
+import com.happypuppy.cratercommand.sim.ActiveSwipeIntent
 import com.happypuppy.cratercommand.sim.AiPersonality
+import com.happypuppy.cratercommand.sim.ArenaSwipeMode
 import com.happypuppy.cratercommand.sim.Biome
 import com.happypuppy.cratercommand.sim.CampaignCatalog
 import com.happypuppy.cratercommand.sim.CraterEngine
@@ -51,6 +53,7 @@ sealed class HudAction {
     data object ReturnToTitle : HudAction()
     data object ToggleFastForward : HudAction()
     data object ToggleCameraMode : HudAction()
+    data object FitCamera : HudAction()
     data class SelectWeapon(val weaponId: WeaponId) : HudAction()
     data object OpenArmory : HudAction()
     data class SelectShopTab(val tab: ShopTab) : HudAction()
@@ -154,6 +157,10 @@ class CraterHudAndModals(
     private val pauseBtnRect = HitRect()
     private val camBtnRect = HitRect()
     private val ffBtnRect = HitRect()
+    private val fitBtnRect = HitRect()
+    private val modePillRect = HitRect()
+    private var fitBtnVisible = false
+    private var modePillClickable = false
 
     // Title buttons
     private val playBlitzRect = HitRect()
@@ -477,6 +484,8 @@ class CraterHudAndModals(
                     pauseBtnRect.contains(uiX, uiY) -> HudAction.PauseGame
                     camBtnRect.contains(uiX, uiY) -> HudAction.ToggleCameraMode
                     ffBtnRect.contains(uiX, uiY) -> HudAction.ToggleFastForward
+                    fitBtnVisible && fitBtnRect.contains(uiX, uiY) -> HudAction.FitCamera
+                    modePillClickable && modePillRect.contains(uiX, uiY) -> HudAction.ToggleCameraMode
                     else -> null
                 }
             }
@@ -505,9 +514,16 @@ class CraterHudAndModals(
         pauseBtnRect.set(topHudGeo.pauseBtn)
         camBtnRect.set(topHudGeo.camBtn)
         ffBtnRect.set(topHudGeo.ffBtn)
+        fitBtnRect.set(topHudGeo.fitBtn)
+        modePillRect.set(topHudGeo.modePill)
 
         val tank = engine.activeTank()
         val humanActive = tank != null && tank.isHuman && tank.alive && engine.projectiles.isEmpty()
+        val inMapMode = battlefieldRenderer.swipeMode == ArenaSwipeMode.PAN_MAP
+        val zoomedIn = battlefieldRenderer.isZoomedIn(worldW, worldH)
+        fitBtnVisible = !input.weaponDrawerOpen && (battlefieldRenderer.manualCameraView || inMapMode || zoomedIn)
+        modePillClickable = !input.weaponDrawerOpen && inMapMode
+        val showModeBanner = !input.weaponDrawerOpen && (inMapMode || zoomedIn || input.isActivelyAiming || input.activeIntent == ActiveSwipeIntent.PINCH_ZOOM)
 
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
@@ -532,10 +548,59 @@ class CraterHudAndModals(
         )
         GameUiPrimitives.drawButtonFilled(
             shapes, camBtnRect,
-            if (battlefieldRenderer.manualCameraMode) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.SURFACE_ELEVATED,
-            GameUiPalette.BORDER_SUBTLE, 8f,
+            if (inMapMode) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.SURFACE_ELEVATED,
+            if (inMapMode) GameUiPalette.TEXT_PRIMARY else GameUiPalette.ACCENT_WARN, 8f,
         )
         GameUiPrimitives.drawButtonFilled(shapes, pauseBtnRect, GameUiPalette.SURFACE_ELEVATED, GameUiPalette.BORDER_SUBTLE, 8f)
+
+        // Subtle cyan viewport pan frame brackets + floating mode/FIT pills inside arena
+        if (inMapMode && !input.weaponDrawerOpen) {
+            val frameX0 = safeLeft + 10f
+            val frameX1 = worldW - safeRight - 10f
+            val frameY0 = railH + 10f
+            val frameY1 = topBarY - 10f
+            val bLen = 22f
+            val bThick = 3.2f
+            shapes.color = scratchColor.set(GameUiPalette.ACCENT_PRIMARY.r, GameUiPalette.ACCENT_PRIMARY.g, GameUiPalette.ACCENT_PRIMARY.b, 0.72f)
+            // Top-left
+            shapes.rect(frameX0, frameY1 - bThick, bLen, bThick)
+            shapes.rect(frameX0, frameY1 - bLen, bThick, bLen)
+            // Top-right
+            shapes.rect(frameX1 - bLen, frameY1 - bThick, bLen, bThick)
+            shapes.rect(frameX1 - bThick, frameY1 - bLen, bThick, bLen)
+            // Bottom-left
+            shapes.rect(frameX0, frameY0, bLen, bThick)
+            shapes.rect(frameX0, frameY0, bThick, bLen)
+            // Bottom-right
+            shapes.rect(frameX1 - bLen, frameY0, bLen, bThick)
+            shapes.rect(frameX1 - bThick, frameY0, bThick, bLen)
+        }
+        if (showModeBanner) {
+            val bannerBorder = when {
+                inMapMode || input.activeIntent == ActiveSwipeIntent.PINCH_ZOOM -> GameUiPalette.ACCENT_PRIMARY
+                input.isActivelyAiming -> GameUiPalette.ACCENT_WARN
+                else -> GameUiPalette.BORDER_SUBTLE
+            }
+            GameUiPrimitives.drawBorderedCard(
+                shapes,
+                modePillRect.x,
+                modePillRect.y,
+                modePillRect.w,
+                modePillRect.h,
+                10f,
+                GameUiPalette.SURFACE_CARD,
+                bannerBorder,
+            )
+        }
+        if (fitBtnVisible) {
+            GameUiPrimitives.drawButtonFilled(
+                shapes,
+                fitBtnRect,
+                GameUiPalette.SURFACE_CARD,
+                GameUiPalette.ACCENT_PRIMARY,
+                8f,
+            )
+        }
 
         // Bottom Command Rail
         shapes.color = GameUiPalette.SURFACE_HUD
@@ -643,11 +708,48 @@ class CraterHudAndModals(
             scale = windScale, color = GameUiPalette.ACCENT_PRIMARY,
         )
 
-        // Top-right button label (FF pairs icon + multiplier; CAM & PAUSE are icon-only)
+        // Top-right button labels (FF pairs icon + multiplier; AIM/MAP pairs icon + clear mode label; PAUSE is icon-only)
         val ffText = "${engine.fastForwardMultiplier}X"
         val ffScale = fontScaleFactor * UiTypography.HUD_TOP_BTN
         val ffColor = if (engine.fastForwardMultiplier > 1) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
         drawCenteredTextWithIconOffset(batch, font, ffText, ffBtnRect, ffScale, ffColor, iconW = 16f, gap = 5f)
+
+        val camText = if (inMapMode) "MAP" else "AIM"
+        val camScale = fontScaleFactor * UiTypography.HUD_TOP_BTN
+        val camTextColor = if (inMapMode) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+        drawCenteredTextWithIconOffset(batch, font, camText, camBtnRect, camScale, camTextColor, iconW = 18f, gap = 6f)
+
+        if (showModeBanner) {
+            val bannerText = when {
+                inMapMode -> "SWIPE: MOVE MAP  |  TAP TO AIM"
+                input.activeIntent == ActiveSwipeIntent.PINCH_ZOOM -> {
+                    val zx10 = (battlefieldRenderer.zoomDisplayRatio(worldW, worldH) * 10f).roundToInt()
+                    "PINCH ZOOM ${zx10 / 10}.${zx10 % 10}X  |  DRAG TO PAN"
+                }
+                input.isActivelyAiming -> "AIMING GUN  |  RELEASE & TAP FIRE"
+                zoomedIn -> "DRAG RING: AIM  |  OUTSIDE: PAN"
+                else -> ""
+            }
+            val bannerColor = when {
+                inMapMode || input.activeIntent == ActiveSwipeIntent.PINCH_ZOOM -> GameUiPalette.ACCENT_PRIMARY
+                input.isActivelyAiming -> GameUiPalette.ACCENT_WARN
+                else -> GameUiPalette.TEXT_PRIMARY
+            }
+            if (bannerText.isNotEmpty()) {
+                GameUiPrimitives.drawCenteredText(
+                    batch, font, layout, bannerText,
+                    modePillRect.centerX, modePillRect.centerY,
+                    scale = fontScaleFactor * UiTypography.HUD_WIND_BAR,
+                    color = bannerColor,
+                )
+            }
+        }
+        if (fitBtnVisible) {
+            val fitScale = fontScaleFactor * UiTypography.HUD_TOP_BTN
+            drawCenteredTextWithIconOffset(
+                batch, font, "FIT", fitBtnRect, fitScale, GameUiPalette.ACCENT_PRIMARY, iconW = 18f, gap = 6f,
+            )
+        }
 
         // Bottom Command Rail labels
         if (tank != null) {
@@ -751,12 +853,23 @@ class CraterHudAndModals(
         }
         val ffIconX = iconCenterXForLabelButton(font, ffText, ffBtnRect, ffScale, iconW = 16f, gap = 5f)
         UiIcons.drawFastForwardIcon(shapes, ffIconX, ffBtnRect.centerY, ffColor, scale = 0.85f)
-        val camFg = if (battlefieldRenderer.manualCameraMode) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
-        val camBg = if (battlefieldRenderer.manualCameraMode) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.SURFACE_ELEVATED
-        UiIcons.drawCameraOrFitIcon(
-            shapes, camBtnRect.centerX, camBtnRect.centerY,
-            color = camFg, bgCutout = camBg, fitMode = battlefieldRenderer.manualCameraMode, scale = 0.95f,
-        )
+        val camIconX = iconCenterXForLabelButton(font, camText, camBtnRect, camScale, iconW = 18f, gap = 6f)
+        if (inMapMode) {
+            UiIcons.drawMovePanIcon(shapes, camIconX, camBtnRect.centerY, GameUiPalette.BG_CANVAS, scale = 0.85f)
+        } else {
+            UiIcons.drawCrosshairIcon(
+                shapes, camIconX, camBtnRect.centerY,
+                color = GameUiPalette.ACCENT_WARN, bgCutout = GameUiPalette.SURFACE_ELEVATED, scale = 0.85f,
+            )
+        }
+        if (fitBtnVisible) {
+            val fitScale = fontScaleFactor * UiTypography.HUD_TOP_BTN
+            val fitIconX = iconCenterXForLabelButton(font, "FIT", fitBtnRect, fitScale, iconW = 18f, gap = 6f)
+            UiIcons.drawCameraOrFitIcon(
+                shapes, fitIconX, fitBtnRect.centerY,
+                color = GameUiPalette.ACCENT_PRIMARY, bgCutout = GameUiPalette.SURFACE_CARD, fitMode = true, scale = 0.80f,
+            )
+        }
         UiIcons.drawPauseIcon(shapes, pauseBtnRect.centerX, pauseBtnRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.95f)
         if (tank != null && tank.gearOf(GearId.DRIVE_FUEL) > 0) {
             val arrowColor = if (humanActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY

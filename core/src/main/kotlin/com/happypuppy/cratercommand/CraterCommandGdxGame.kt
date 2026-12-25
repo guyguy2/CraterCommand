@@ -16,6 +16,7 @@ import com.happypuppy.cratercommand.audio.CraterAudioController
 import com.happypuppy.cratercommand.input.CraterInputController
 import com.happypuppy.cratercommand.render.BattlefieldRenderer
 import com.happypuppy.cratercommand.render.CraterSprites
+import com.happypuppy.cratercommand.sim.ArenaSwipeMode
 import com.happypuppy.cratercommand.sim.CampaignCatalog
 import com.happypuppy.cratercommand.sim.CraterEngine
 import com.happypuppy.cratercommand.sim.CraterSaveCodec
@@ -165,7 +166,11 @@ class CraterCommandGdxGame(
                         Input.Keys.D -> { if (engine.driveActiveTank(+1)) audio.playTreadPulse(); return true }
                         Input.Keys.TAB, Input.Keys.E -> { cycleOwnedWeapon(+1); return true }
                         Input.Keys.Q -> { cycleOwnedWeapon(-1); return true }
-                        Input.Keys.SPACE, Input.Keys.ENTER -> { engine.fireCurrentTank(); return true }
+                        Input.Keys.SPACE, Input.Keys.ENTER -> {
+                            battlefieldRenderer.onShotFired()
+                            engine.fireCurrentTank()
+                            return true
+                        }
                         Input.Keys.P -> { engine.pause(); return true }
                     }
                 }
@@ -203,7 +208,9 @@ class CraterCommandGdxGame(
                 audio.onEvents(frameEvents)
                 battlefieldRenderer.onSimEvents(frameEvents, reducedMotion)
                 for (ev in frameEvents) {
-                    if (ev is SimEvent.MatchEnded) {
+                    if (ev is SimEvent.TurnChanged) {
+                        battlefieldRenderer.swipeMode = ArenaSwipeMode.AIM_GUN
+                    } else if (ev is SimEvent.MatchEnded) {
                         recordMatchOutcome()
                     }
                 }
@@ -243,6 +250,7 @@ class CraterCommandGdxGame(
                     showTrajectoryStub = save.trajectoryPreview,
                     showGhostArc = save.ghostShotEnabled,
                     reducedMotion = reducedMotion,
+                    isActivelyAiming = inputController.isActivelyAiming,
                 )
             }
 
@@ -416,10 +424,17 @@ class CraterCommandGdxGame(
             }
             HudAction.ToggleCameraMode -> {
                 audio.playUiTap()
-                battlefieldRenderer.manualCameraMode = !battlefieldRenderer.manualCameraMode
-                if (!battlefieldRenderer.manualCameraMode) {
-                    battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight)
-                }
+                val tank = engine.activeTank()
+                battlefieldRenderer.toggleSwipeMode(
+                    activeTankX = tank?.x,
+                    activeTankY = tank?.y,
+                    viewW = battleViewport.worldWidth,
+                    viewH = battleViewport.worldHeight,
+                )
+            }
+            HudAction.FitCamera -> {
+                audio.playUiTap()
+                battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight)
             }
             is HudAction.SelectWeapon -> {
                 audio.playUiTap()
