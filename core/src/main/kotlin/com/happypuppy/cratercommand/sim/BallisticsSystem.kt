@@ -2,6 +2,7 @@ package com.happypuppy.cratercommand.sim
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -34,7 +35,12 @@ object BallisticsSystem {
         data object InFlight : StepOutcome()
         data class Detonate(val x: Float, val y: Float, val hitTankIndex: Int = -1) : StepOutcome()
         data class Split(val x: Float, val y: Float) : StepOutcome()
-        data class Bounce(val x: Float, val y: Float) : StepOutcome()
+        data class Bounce(
+            val x: Float,
+            val y: Float,
+            val shieldTankIndex: Int = -1,
+            val shieldBroken: Boolean = false,
+        ) : StepOutcome()
         data class OutOfBounds(val x: Float, val y: Float) : StepOutcome()
     }
 
@@ -80,7 +86,7 @@ object BallisticsSystem {
                 applyHeatGuidance(proj, subDt, tanks)
             }
 
-            val totalWind = valleyWind + jetstreamBonus(proj.y, valleyWind, weather)
+            val totalWind = (valleyWind + jetstreamBonus(proj.y, valleyWind, weather)) * spec.windScale
             val ax = totalWind - viscosity * proj.vx
             val ay = -gravity - viscosity * proj.vy
 
@@ -147,8 +153,9 @@ object BallisticsSystem {
                             proj.x = tank.x + nx * (hitR + 2f)
                             proj.y = tank.y + 9f + ny * (hitR + 2f)
                             tank.shieldHp = (tank.shieldHp - (spec.maxDamage / 2).coerceAtLeast(10)).coerceAtLeast(0)
-                            if (tank.shieldHp == 0) tank.shieldType = ShieldType.NONE
-                            return StepOutcome.Bounce(proj.x, proj.y)
+                            val broken = tank.shieldHp == 0
+                            if (broken) tank.shieldType = ShieldType.NONE
+                            return StepOutcome.Bounce(proj.x, proj.y, shieldTankIndex = tank.index, shieldBroken = broken)
                         }
                     }
                     return StepOutcome.Detonate(proj.x, proj.y, tank.index)
@@ -160,10 +167,26 @@ object BallisticsSystem {
                 if (proj.contactFuse) {
                     return StepOutcome.Detonate(proj.x, proj.y)
                 }
+                // Chaos Burst submunitions bounce physically off terrain surface normals
+                if (proj.isSubmunition && spec.behavior == WeaponBehavior.CHAOS_SPLIT && proj.bouncesRemaining > 0) {
+                    val (nx, ny) = terrain.surfaceNormal(proj.x, proj.y)
+                    val dot = proj.vx * nx + proj.vy * ny
+                    if (dot < 0f) {
+                        proj.vx = (proj.vx - 2f * dot * nx) * 0.68f
+                        proj.vy = (proj.vy - 2f * dot * ny) * 0.68f
+                    } else {
+                        proj.vy = abs(proj.vy) * 0.68f
+                    }
+                    proj.x += nx * 3f
+                    proj.y += ny * 3f
+                    proj.bouncesRemaining--
+                    return StepOutcome.Bounce(proj.x, proj.y)
+                }
                 when (spec.behavior) {
                     WeaponBehavior.ROLLER -> {
                         proj.rolling = true
                         proj.y = terrain.supportYUnderTank(proj.x, proj.y + 4f) + 2f
+                        proj.vy = 0f
                         if (abs(proj.vx) < 25f) {
                             proj.vx = if (proj.vx >= 0f) 45f else -45f
                         }
@@ -201,19 +224,26 @@ object BallisticsSystem {
         tanks: List<TankState>,
         gravity: Float,
     ): StepOutcome {
-        // Compute local terrain slope to accelerate downhill
+        // Compute true local terrain slope angle to accelerate downhill tangentially
         val leftY = terrain.supportYUnderTank((proj.x - 4f).coerceIn(2f, TerrainField.WORLD_W - 2f), proj.y + 8f)
         val rightY = terrain.supportYUnderTank((proj.x + 4f).coerceIn(2f, TerrainField.WORLD_W - 2f), proj.y + 8f)
-        val slope = (leftY - rightY) / 8f // positive if downhill to right
-        proj.vx += slope * gravity * 1.4f * subDt
-        proj.vx *= (1f - 0.35f * subDt).coerceIn(0.8f, 1f)
+        val slopeAngle = atan2(leftY - rightY, 8f)
+        proj.vx += sin(slopeAngle) * gravity * 1.55f * subDt
+        proj.vx *= (1f - 0.32f * subDt).coerceIn(0.8f, 1f)
         proj.x += proj.vx * subDt
+        proj.rollAngleDeg -= (proj.vx * subDt / 7f) * (180f / PI.toFloat())
 
         if (proj.x <= 2f || proj.x >= TerrainField.WORLD_W - 2f) {
             return StepOutcome.Detonate(proj.x.coerceIn(2f, TerrainField.WORLD_W - 2f), proj.y)
         }
 
         val surfY = terrain.supportYUnderTank(proj.x, proj.y + 10f)
+        if (proj.y - surfY > 14f) {
+            // Launched off a sheer cliff edge -> transition back to airborne ballistic arc
+            proj.rolling = false
+            proj.vy = -20f
+            return StepOutcome.InFlight
+        }
         proj.y = surfY + 2f
 
         for (tank in tanks) {
@@ -225,7 +255,7 @@ object BallisticsSystem {
             }
         }
 
-        if (proj.age > 3.8f || (abs(proj.vx) < 10f && proj.age > 0.6f)) {
+        if (proj.age > 4.2f || (abs(proj.vx) < 10f && proj.age > 0.6f)) {
             return StepOutcome.Detonate(proj.x, proj.y)
         }
         return StepOutcome.InFlight

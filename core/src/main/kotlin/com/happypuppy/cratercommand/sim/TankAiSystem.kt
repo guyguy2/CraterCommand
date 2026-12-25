@@ -70,10 +70,10 @@ object TankAiSystem {
                 }
             }
             AiPersonality.CALCULATOR -> {
-                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 18)
+                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 18, weaponId = weapon)
             }
             AiPersonality.OVERLORD -> {
-                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 5)
+                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 5, weaponId = weapon)
             }
             AiPersonality.MYSTERY -> {
                 solveBracket(shooter, target, gravity, rng)
@@ -331,6 +331,7 @@ object TankAiSystem {
         weather: WeatherFront,
         rng: SplitMix64,
         jitterPower: Int,
+        weaponId: WeaponId = WeaponId.LIGHT_SHELL,
     ): Pair<Int, Int> {
         val facingRight = target.x >= shooter.x
         val angles = if (facingRight) listOf(35, 48, 60, 72, 24) else listOf(145, 132, 120, 108, 156)
@@ -341,7 +342,7 @@ object TankAiSystem {
         // Coarse grid search
         for (a in angles) {
             for (p in 200..shooter.maxAllowedPower step 60) {
-                val miss = simulateMissDistance(shooter, target, a, p, terrain, wind, gravity, viscosity, wallMode, weather)
+                val miss = simulateMissDistance(shooter, target, a, p, terrain, wind, gravity, viscosity, wallMode, weather, weaponId)
                 if (miss < bestMiss) {
                     bestMiss = miss
                     bestAngle = a
@@ -355,7 +356,7 @@ object TankAiSystem {
             val a = (bestAngle + da).coerceIn(10, 170)
             for (dp in -45..45 step 9) {
                 val p = (bestPower + dp).coerceIn(100, shooter.maxAllowedPower)
-                val miss = simulateMissDistance(shooter, target, a, p, terrain, wind, gravity, viscosity, wallMode, weather)
+                val miss = simulateMissDistance(shooter, target, a, p, terrain, wind, gravity, viscosity, wallMode, weather, weaponId)
                 if (miss < bestMiss) {
                     bestMiss = miss
                     bestAngle = a
@@ -379,13 +380,14 @@ object TankAiSystem {
         viscosity: Float,
         wallMode: WallMode,
         weather: WeatherFront,
+        weaponId: WeaponId = WeaponId.LIGHT_SHELL,
     ): Float {
         val (vx0, vy0) = BallisticsSystem.initialVelocity(angleDeg, power)
         val rad = angleDeg * (PI.toFloat() / 180f)
         val proj = ProjectileState(
             id = 0,
             ownerIndex = shooter.index,
-            weaponId = WeaponId.LIGHT_SHELL,
+            weaponId = weaponId,
             x = shooter.x + cos(rad) * 18f,
             y = shooter.y + 10f + sin(rad) * 18f,
             vx = vx0,

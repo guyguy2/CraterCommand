@@ -203,6 +203,8 @@ data class WeaponSpec(
     val burnTurns: Int = 0,
     val description: String,
     val infinite: Boolean = false,
+    val windScale: Float = 1.0f,
+    val knockbackImpulse: Float = 1.0f,
 )
 
 data class GearSpec(
@@ -257,7 +259,12 @@ data class TankState(
     val symbol: TankSymbol,
     var x: Float = 0f,
     var y: Float = 0f,
+    var vx: Float = 0f,
     var vy: Float = 0f,
+    var hullAngleDeg: Float = 0f,
+    var recoilTimer: Float = 0f,
+    var muzzleFlashTimer: Float = 0f,
+    var wheelPhase: Float = 0f,
     var falling: Boolean = false,
     var fallStartY: Float = 0f,
     var parachuteOpen: Boolean = false,
@@ -342,6 +349,9 @@ data class ProjectileState(
     var contactFuse: Boolean = false,
     var alive: Boolean = true,
     var recordGhost: Boolean = true,
+    var whistled: Boolean = false,
+    var rollAngleDeg: Float = 0f,
+    var burrowSfxTimer: Float = 0f,
     val trail: MutableList<GhostPoint> = mutableListOf(),
 ) {
     var prevVy: Float = vy
@@ -388,7 +398,15 @@ data class ShockwaveFx(
 )
 
 sealed class SimEvent {
-    data class Fired(val ownerIndex: Int, val weaponId: WeaponId, val heavy: Boolean) : SimEvent()
+    data class Fired(
+        val ownerIndex: Int,
+        val weaponId: WeaponId,
+        val heavy: Boolean,
+        val x: Float = 0f,
+        val y: Float = 0f,
+        val angleDeg: Int = 45,
+    ) : SimEvent()
+    data class ShellWhistle(val x: Float, val y: Float) : SimEvent()
     data class MirvSplit(val x: Float, val y: Float) : SimEvent()
     data class Explosion(val x: Float, val y: Float, val radius: Float, val isNuke: Boolean) : SimEvent()
     data class Bounce(val x: Float, val y: Float) : SimEvent()
@@ -398,10 +416,35 @@ sealed class SimEvent {
     data class DirtMound(val x: Float, val y: Float) : SimEvent()
     data class BridgeDeployed(val x: Float, val y: Float) : SimEvent()
     data class NapalmSplash(val x: Float, val y: Float) : SimEvent()
-    data class ShieldHit(val tankIndex: Int, val ricochet: Boolean) : SimEvent()
-    data class ParachuteOpen(val tankIndex: Int) : SimEvent()
-    data class CrateCollected(val tankIndex: Int, val label: String) : SimEvent()
-    data class TankDestroyed(val tankIndex: Int, val killerIndex: Int) : SimEvent()
+    data class ShieldHit(
+        val tankIndex: Int,
+        val ricochet: Boolean,
+        val x: Float = 0f,
+        val y: Float = 0f,
+    ) : SimEvent()
+    data class ShieldBroken(val tankIndex: Int, val x: Float, val y: Float) : SimEvent()
+    data class ParachuteOpen(val tankIndex: Int, val x: Float = 0f, val y: Float = 0f) : SimEvent()
+    data class TankLanded(
+        val tankIndex: Int,
+        val x: Float,
+        val y: Float,
+        val impactSpeed: Float,
+        val fallDamage: Int,
+    ) : SimEvent()
+    data class TankKnocked(val tankIndex: Int, val x: Float, val y: Float, val impulse: Float) : SimEvent()
+    data class DamagePopup(val x: Float, val y: Float, val text: String, val colorRgb: Int) : SimEvent()
+    data class CrateCollected(
+        val tankIndex: Int,
+        val label: String,
+        val x: Float = 0f,
+        val y: Float = 0f,
+    ) : SimEvent()
+    data class TankDestroyed(
+        val tankIndex: Int,
+        val killerIndex: Int,
+        val x: Float = 0f,
+        val y: Float = 0f,
+    ) : SimEvent()
     data class TurnChanged(val tankIndex: Int, val isHuman: Boolean) : SimEvent()
     data class RoundEnded(val winnerIndex: Int) : SimEvent()
     data class MatchEnded(val winnerIndex: Int) : SimEvent()

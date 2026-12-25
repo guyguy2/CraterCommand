@@ -1,6 +1,4 @@
-Initial release of Crater Command (1.0.0):
-- 16-bit destructible-terrain artillery warfare across 5 biomes with falling dirt, bridges, ammo caches, and supply crates
-- 22 ordnance weapons and 10 defense/gear items in the 5-tab Armory Shop with one-tap Auto-Equip
-- 15-stage Iron Ridge Campaign, 5 Quick Presets, 8 AI commanders, 7 wall modes, and Pass & Play with Privacy Curtain
-- Two-stage sky drag, precision steppers, pinch-zoom/pan, and explicit FIRE control
-- 100% offline and ad-free
+16-Bit Graphics, Physics & Sound Overhaul (1.1.0):
+- Organic 16-bit stratified terrain across all 5 biomes with Bayer dithering, beveled cliffs, riveted steel bridges, and ember/soot crater charring
+- Enhanced 16-bit physics: angle-of-repose dirt avalanches, slope-aligned hulls, blast knockback, terrain-normal ricochets, and cliff-launching rollers
+- Full 16-bit FM/DSP music and 25 stereo-panned SFX with shell whistles, barrel recoil, smoke trails, and damage popups

@@ -2,6 +2,7 @@ package com.happypuppy.cratercommand.sim
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
@@ -21,6 +22,8 @@ class TerrainField {
 
     // Column slump tracking to avoid scanning static columns every tick
     private val activeColumns = BooleanArray(GRID_W)
+    private val columnFallSpeed = ByteArray(GRID_W)
+    private var slumpTickParity: Int = 0
     var hasActiveSlump: Boolean = false
         private set
 
@@ -101,6 +104,8 @@ class TerrainField {
         cells.fill(MAT_EMPTY)
         scorch.fill(0)
         activeColumns.fill(false)
+        columnFallSpeed.fill(0)
+        slumpTickParity = 0
         hasActiveSlump = false
 
         val heights = IntArray(GRID_W)
@@ -166,13 +171,13 @@ class TerrainField {
             }
         }
 
-        // Canyon and Neon biomes feature destructible steel/timber bridges spanning central chasms
+        // Canyon and Neon biomes feature destructible 3-cell-thick steel truss bridges spanning central chasms
         if (biome == Biome.CANYON || biome == Biome.NEON) {
             val bridgeLeft = (GRID_W * 0.37f).roundToInt()
             val bridgeRight = (GRID_W * 0.63f).roundToInt()
             val bridgeY = (heights[bridgeLeft - 2] + heights[bridgeRight + 2]) / 2
             for (gx in bridgeLeft..bridgeRight) {
-                for (dy in 0..1) {
+                for (dy in 0..2) {
                     val gy = (bridgeY - dy).coerceIn(20, GRID_H - 20)
                     cells[gy * GRID_W + gx] = MAT_BRIDGE
                 }
@@ -236,6 +241,42 @@ class TerrainField {
     }
 
     /**
+     * Estimates the outward terrain surface normal at world position (wx, wy)
+     * from a 5x5 neighborhood solid-cell gradient. Returns (0, 1) if ambiguous.
+     */
+    fun surfaceNormal(wx: Float, wy: Float): Pair<Float, Float> {
+        val cx = floor(wx / CELL_SIZE).toInt()
+        val cy = floor(wy / CELL_SIZE).toInt()
+        var nx = 0f
+        var ny = 0f
+        for (dy in -2..2) {
+            for (dx in -2..2) {
+                if (dx == 0 && dy == 0) continue
+                if (isSolidCell(cx + dx, cy + dy)) {
+                    nx -= dx.toFloat()
+                    ny -= dy.toFloat()
+                }
+            }
+        }
+        val len = sqrt(nx * nx + ny * ny)
+        return if (len > 0.001f) (nx / len) to (ny / len) else 0f to 1f
+    }
+
+    /**
+     * Computes terrain hull slope pitch angle in degrees under a tank's left and right treads.
+     * Returns 0f if one tread hangs off a sheer cliff (> 20u drop).
+     */
+    fun terrainSlopeAngleDeg(wx: Float, wy: Float, halfSpanWorld: Float = 11f): Float {
+        val lx = (wx - halfSpanWorld).coerceIn(2f, WORLD_W - 2f)
+        val rx = (wx + halfSpanWorld).coerceIn(2f, WORLD_W - 2f)
+        val ly = supportYUnderTank(lx, wy + 6f, maxClimbCells = 8)
+        val ry = supportYUnderTank(rx, wy + 6f, maxClimbCells = 8)
+        if (abs(ly - wy) > 20f || abs(ry - wy) > 20f) return 0f
+        val deg = atan2(ry - ly, (rx - lx).coerceAtLeast(1f)) * (180f / PI.toFloat())
+        return deg.coerceIn(-36f, 36f)
+    }
+
+    /**
      * Flattens small pads and returns world (x, y) spawn positions separated fairly across the map.
      */
     fun computeTankSpawns(count: Int, rng: SplitMix64): List<Pair<Float, Float>> {
@@ -287,14 +328,18 @@ class TerrainField {
         val cx = floor(wx / CELL_SIZE).toInt()
         val cy = floor(wy / CELL_SIZE).toInt()
         val rCells = ceilDiv(radiusWorld, CELL_SIZE)
-        val rSq = (radiusWorld / CELL_SIZE) * (radiusWorld / CELL_SIZE)
-        val scorchRadius = (radiusWorld / CELL_SIZE) + 2.2f
-        val scorchSq = scorchRadius * scorchRadius
+        val rFloat = radiusWorld / CELL_SIZE
+        val rSq = rFloat * rFloat
+        val innerScorch = rFloat + 1.8f
+        val innerScorchSq = innerScorch * innerScorch
+        val outerScorch = rFloat + 3.4f
+        val outerScorchSq = outerScorch * outerScorch
+        val hotBlast = radiusWorld >= 44f
 
-        val x0 = max(0, cx - rCells - 3)
-        val x1 = min(GRID_W - 1, cx + rCells + 3)
-        val y0 = max(0, cy - rCells - 3)
-        val y1 = min(GRID_H - 1, cy + rCells + 3)
+        val x0 = max(0, cx - rCells - 4)
+        val x1 = min(GRID_W - 1, cx + rCells + 4)
+        val y0 = max(0, cy - rCells - 4)
+        val y1 = min(GRID_H - 1, cy + rCells + 4)
 
         var removed = 0
         var cacheTriggered = false
@@ -321,11 +366,15 @@ class TerrainField {
                         cells[idx] = MAT_EMPTY
                         scorch[idx] = 0
                         removed++
-                    } else if (d2 <= scorchSq) {
-                        scorch[idx] = 1
+                    } else if (d2 <= outerScorchSq) {
+                        val level: Byte = if (hotBlast) SCORCH_EMBER else SCORCH_CHAR
+                        if (scorch[idx] < level) scorch[idx] = level
                     }
-                } else if (d2 <= scorchSq) {
-                    scorch[idx] = 1
+                } else if (d2 <= innerScorchSq) {
+                    val level: Byte = if (hotBlast) SCORCH_EMBER else SCORCH_CHAR
+                    if (scorch[idx] < level) scorch[idx] = level
+                } else if (d2 <= outerScorchSq) {
+                    if (scorch[idx] < SCORCH_SINGE) scorch[idx] = SCORCH_SINGE
                 }
             }
         }
@@ -434,7 +483,7 @@ class TerrainField {
         val x1 = min(GRID_W - 2, cx + halfCells)
         var placed = 0
         for (gx in x0..x1) {
-            for (dy in 0..1) {
+            for (dy in 0..2) {
                 val gy = cy - dy
                 if (gy >= 4) {
                     val idx = gy * GRID_W + gx
@@ -447,7 +496,7 @@ class TerrainField {
             }
         }
         if (placed > 0) {
-            markDirtyBox(x0, max(0, cy - 1), x1, cy)
+            markDirtyBox(x0, max(0, cy - 2), x1, cy)
         }
         return placed
     }
@@ -475,24 +524,31 @@ class TerrainField {
         val x1 = min(GRID_W - 1, maxGx)
         for (gx in x0..x1) {
             activeColumns[gx] = true
+            if (columnFallSpeed[gx] < 1) columnFallSpeed[gx] = 1
         }
         hasActiveSlump = true
     }
 
     /**
-     * Zero-allocation falling-dirt cellular slumping.
-     * Unsupported TOPSOIL and SUBSOIL cells fall straight down onto solid support,
-     * conserving total cell mass while leaving BEDROCK and BRIDGE_SPAN anchored.
+     * Zero-allocation accelerating cellular avalanche & angle-of-repose slumping.
+     * Unsupported TOPSOIL and SUBSOIL cells accelerate downward onto solid support,
+     * and overly steep 1-cell spires (> 3-cell vertical drop) cascade diagonally into
+     * natural 16-bit crater slopes while strictly conserving 100% of dirt cell mass.
      */
     fun stepFallingDirt(cellsPerTick: Int = 2): Int {
         if (!hasActiveSlump) return 0
         var totalMoved = 0
         var anyColumnStillMoving = false
+        slumpTickParity = slumpTickParity xor 1
+        val maxPasses = (cellsPerTick * 2).coerceIn(2, 5)
 
         for (gx in 0 until GRID_W) {
             if (!activeColumns[gx]) continue
             var movedInCol = 0
-            for (pass in 0 until cellsPerTick) {
+            val colPasses = min(maxPasses, max(cellsPerTick, columnFallSpeed[gx].toInt()))
+
+            // 1. Accelerating vertical gravity fall
+            for (pass in 0 until colPasses) {
                 var passMoved = 0
                 for (gy in 1 until GRID_H) {
                     val idx = gy * GRID_W + gx
@@ -513,11 +569,57 @@ class TerrainField {
                 }
                 if (passMoved == 0) break
             }
+
+            // 2. Angle-of-repose diagonal cascade for unsupported sheer spires (drop >= 3 cells)
+            if (movedInCol == 0 && gx in 1 until GRID_W - 1) {
+                val topY = surfaceCellY(gx) - 1
+                if (topY >= 3) {
+                    val idx = topY * GRID_W + gx
+                    val mat = cells[idx]
+                    if (mat == MAT_TOPSOIL || mat == MAT_SUBSOIL) {
+                        val firstDir = if (((gx + slumpTickParity) and 1) == 0) -1 else 1
+                        var slid = false
+                        for (attempt in 0..1) {
+                            val dir = if (attempt == 0) firstDir else -firstDir
+                            val nx = gx + dir
+                            // Cascade only when adjacent column has a sheer >= 3-cell cliff drop
+                            if (cells[topY * GRID_W + nx] == MAT_EMPTY &&
+                                cells[(topY - 1) * GRID_W + nx] == MAT_EMPTY &&
+                                cells[(topY - 2) * GRID_W + nx] == MAT_EMPTY &&
+                                cells[(topY - 3) * GRID_W + nx] == MAT_EMPTY
+                            ) {
+                                val dstIdx = (topY - 1) * GRID_W + nx
+                                cells[dstIdx] = mat
+                                scorch[dstIdx] = scorch[idx]
+                                cells[idx] = MAT_EMPTY
+                                scorch[idx] = 0
+                                markDirtyCell(gx, topY)
+                                markDirtyCell(nx, topY - 1)
+                                activeColumns[nx] = true
+                                if (columnFallSpeed[nx] < 1) columnFallSpeed[nx] = 1
+                                movedInCol++
+                                slid = true
+                                break
+                            }
+                        }
+                        if (slid && gx > 1) activeColumns[gx - 1] = true
+                        if (slid && gx < GRID_W - 2) activeColumns[gx + 1] = true
+                    }
+                }
+            }
+
             if (movedInCol > 0) {
                 totalMoved += movedInCol
                 anyColumnStillMoving = true
+                if (columnFallSpeed[gx] < maxPasses.toByte()) {
+                    columnFallSpeed[gx] = (columnFallSpeed[gx] + 1).toByte()
+                }
+                // Wake adjacent columns so steep rims/spires continue cascading once falling cells clear
+                if (gx > 0) activeColumns[gx - 1] = true
+                if (gx < GRID_W - 1) activeColumns[gx + 1] = true
             } else {
                 activeColumns[gx] = false
+                columnFallSpeed[gx] = 0
             }
         }
         hasActiveSlump = anyColumnStillMoving
@@ -559,5 +661,10 @@ class TerrainField {
         const val MAT_BEDROCK: Byte = 3
         const val MAT_BRIDGE: Byte = 4
         const val MAT_CACHE: Byte = 5
+
+        const val SCORCH_NONE: Byte = 0
+        const val SCORCH_SINGE: Byte = 1
+        const val SCORCH_CHAR: Byte = 2
+        const val SCORCH_EMBER: Byte = 3
     }
 }

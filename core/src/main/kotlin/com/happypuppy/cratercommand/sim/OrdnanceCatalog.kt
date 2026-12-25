@@ -35,6 +35,8 @@ object OrdnanceCatalog {
             maxDamage = 58,
             behavior = WeaponBehavior.STANDARD_BLAST,
             description = "High-impact shell with crisp crater.",
+            windScale = 0.92f,
+            knockbackImpulse = 1.25f,
         ),
         WeaponSpec(
             id = WeaponId.TACTICAL_WARHEAD,
@@ -49,6 +51,8 @@ object OrdnanceCatalog {
             maxDamage = 95,
             behavior = WeaponBehavior.STANDARD_BLAST,
             description = "Deep-cratering tactical warhead.",
+            windScale = 0.85f,
+            knockbackImpulse = 1.75f,
         ),
         WeaponSpec(
             id = WeaponId.MEGATON_CORE,
@@ -63,6 +67,8 @@ object OrdnanceCatalog {
             maxDamage = 145,
             behavior = WeaponBehavior.STANDARD_BLAST,
             description = "Colossal blast reshaping entire ridges.",
+            windScale = 0.78f,
+            knockbackImpulse = 2.4f,
         ),
 
         // Cluster & Roll/Hop (6)
@@ -315,6 +321,8 @@ object OrdnanceCatalog {
             maxDamage = 110,
             behavior = WeaponBehavior.PLASMA_ORB,
             description = "110 dmg energy orb boosted by Power Cell.",
+            windScale = 0.70f,
+            knockbackImpulse = 1.6f,
         ),
         WeaponSpec(
             id = WeaponId.SPOTTER_FLARE,
@@ -329,6 +337,8 @@ object OrdnanceCatalog {
             maxDamage = 0,
             behavior = WeaponBehavior.TRACER,
             description = "Zero-dmg smoke tracer calibrating wind.",
+            windScale = 1.0f,
+            knockbackImpulse = 0f,
         ),
     )
 

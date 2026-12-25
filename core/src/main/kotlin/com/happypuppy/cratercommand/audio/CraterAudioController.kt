@@ -3,14 +3,19 @@ package com.happypuppy.cratercommand.audio
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.audio.Music
 import com.badlogic.gdx.audio.Sound
+import com.badlogic.gdx.math.MathUtils
 import com.happypuppy.cratercommand.HapticDriver
 import com.happypuppy.cratercommand.HapticKind
 import com.happypuppy.cratercommand.sim.GamePhase
 import com.happypuppy.cratercommand.sim.SaveState
 import com.happypuppy.cratercommand.sim.SimEvent
+import com.happypuppy.cratercommand.sim.TerrainField
+import kotlin.math.abs
 
 /**
- * Cooldown-throttled SFX pool, 5-track adaptive music state machine, managed loops, and haptics.
+ * 16-bit spatialized SFX pool with stereo world-X panning, subtle organic pitch variation,
+ * dynamic music ducking on heavy impacts, 5-track adaptive music state machine, managed loops,
+ * and haptics.
  */
 class CraterAudioController(
     private val hapticDriver: HapticDriver,
@@ -30,10 +35,11 @@ class CraterAudioController(
     var hapticsEnabled: Boolean = true
         private set
 
-    private val sfxMap = HashMap<String, Sound>(24)
-    private val lastPlayTimeNs = HashMap<String, Long>(24)
+    private val sfxMap = HashMap<String, Sound>(32)
+    private val lastPlayTimeNs = HashMap<String, Long>(32)
     private val musicMap = HashMap<MusicTrack, Music>(5)
     private var currentTrack: MusicTrack? = null
+    private var musicDuckFactor: Float = 1.0f
 
     private var windLoopSound: Sound? = null
     private var windLoopId: Long = -1L
@@ -47,8 +53,8 @@ class CraterAudioController(
             "explosion_small", "explosion_large", "explosion_nuke", "roller_bounce",
             "drill_burrow", "laser_beam_zap", "dirt_slump_rumble", "dirt_mound_thump",
             "bridge_deploy_clang", "napalm_sizzle", "shield_absorb", "shield_ricochet",
-            "parachute_pop", "crate_collect", "aim_tick_detent", "shop_buy_clink",
-            "turn_chime", "ui_tap",
+            "shield_break", "parachute_pop", "crate_collect", "aim_tick_detent",
+            "shop_buy_clink", "turn_chime", "ui_tap", "tank_land_thud", "tank_destroy_boom",
         )
         for (name in sfxNames) {
             val f = Gdx.files.internal("sfx/$name.wav")
@@ -67,7 +73,7 @@ class CraterAudioController(
             if (f.exists()) {
                 musicMap[track] = Gdx.audio.newMusic(f).apply {
                     isLooping = track != MusicTrack.VICTORY
-                    volume = 0.42f
+                    volume = BASE_MUSIC_VOLUME
                 }
             }
         }
@@ -86,17 +92,17 @@ class CraterAudioController(
     }
 
     fun playUiTap() {
-        playSfx("ui_tap", 0.7f)
+        playSfx("ui_tap", 0.7f, pitchJitter = 0.03f)
         triggerHaptic(HapticKind.UI_TAP)
     }
 
     fun playAimDetent() {
-        playSfx("aim_tick_detent", 0.45f)
+        playSfx("aim_tick_detent", 0.45f, pitchJitter = 0.04f)
         triggerHaptic(HapticKind.AIM_DETENT)
     }
 
     fun playShopBuy() {
-        playSfx("shop_buy_clink", 0.85f)
+        playSfx("shop_buy_clink", 0.85f, pitchJitter = 0.03f)
         triggerHaptic(HapticKind.UI_TAP)
     }
 
@@ -117,10 +123,12 @@ class CraterAudioController(
             }
         }
 
-        val shouldWind = soundEnabled && phase == GamePhase.PLAYING && kotlin.math.abs(windStrength) > 8f
+        val shouldWind = soundEnabled && phase == GamePhase.PLAYING && abs(windStrength) > 8f
+        val targetWindVol = (abs(windStrength) / 80f).coerceIn(0.10f, 0.36f)
         if (shouldWind && windLoopId == -1L) {
-            val vol = (kotlin.math.abs(windStrength) / 80f).coerceIn(0.12f, 0.38f)
-            windLoopId = windLoopSound?.loop(vol) ?: -1L
+            windLoopId = windLoopSound?.loop(targetWindVol) ?: -1L
+        } else if (shouldWind && windLoopId != -1L) {
+            windLoopSound?.setVolume(windLoopId, targetWindVol)
         } else if (!shouldWind && windLoopId != -1L) {
             windLoopSound?.stop(windLoopId)
             windLoopId = -1L
@@ -129,6 +137,14 @@ class CraterAudioController(
         if (!musicEnabled) {
             stopAllMusic()
             return
+        }
+
+        // Smoothly recover music ducking after heavy explosions
+        if (musicDuckFactor < 1.0f) {
+            musicDuckFactor = (musicDuckFactor + 0.022f).coerceAtMost(1.0f)
+            currentTrack?.let { tr ->
+                musicMap[tr]?.volume = BASE_MUSIC_VOLUME * musicDuckFactor
+            }
         }
 
         val desired = when (phase) {
@@ -146,39 +162,66 @@ class CraterAudioController(
         for (ev in events) {
             when (ev) {
                 is SimEvent.Fired -> {
-                    playSfx(if (ev.heavy) "cannon_fire_heavy" else "cannon_fire_light", 0.9f)
+                    val pan = worldXToPan(ev.x)
+                    playSfx(if (ev.heavy) "cannon_fire_heavy" else "cannon_fire_light", 0.92f, pan = pan, pitchJitter = 0.06f)
                     triggerHaptic(if (ev.heavy) HapticKind.FIRE_HEAVY else HapticKind.FIRE_LIGHT)
                 }
-                is SimEvent.MirvSplit -> playSfx("mirv_split_pop", 0.85f)
+                is SimEvent.ShellWhistle -> {
+                    playSfx("shell_whistle_down", 0.58f, pan = worldXToPan(ev.x), pitchJitter = 0.05f, minCooldownNs = 300_000_000L)
+                }
+                is SimEvent.MirvSplit -> {
+                    playSfx("mirv_split_pop", 0.88f, pan = worldXToPan(ev.x), pitchJitter = 0.05f)
+                }
                 is SimEvent.Explosion -> {
                     val key = when {
                         ev.isNuke -> "explosion_nuke"
                         ev.radius >= 35f -> "explosion_large"
                         else -> "explosion_small"
                     }
-                    playSfx(key, 0.95f)
+                    playSfx(key, 0.96f, pan = worldXToPan(ev.x), pitchJitter = 0.07f)
+                    if (ev.isNuke) {
+                        duckMusic(0.35f)
+                    } else if (ev.radius >= 45f) {
+                        duckMusic(0.65f)
+                    }
                     triggerHaptic(HapticKind.EXPLOSION)
                 }
-                is SimEvent.Bounce -> playSfx("roller_bounce", 0.7f)
-                is SimEvent.Burrow -> playSfx("drill_burrow", 0.75f)
+                is SimEvent.Bounce -> playSfx("roller_bounce", 0.72f, pan = worldXToPan(ev.x), pitchJitter = 0.09f)
+                is SimEvent.Burrow -> playSfx("drill_burrow", 0.75f, pan = worldXToPan(ev.x), pitchJitter = 0.06f, minCooldownNs = 120_000_000L)
                 is SimEvent.LaserZap -> {
-                    playSfx("laser_beam_zap", 0.9f)
+                    playSfx("laser_beam_zap", 0.92f, pan = worldXToPan((ev.x1 + ev.x2) * 0.5f), pitchJitter = 0.04f)
                     triggerHaptic(HapticKind.FIRE_HEAVY)
                 }
-                is SimEvent.DirtSlump -> playSfx("dirt_slump_rumble", 0.45f, minCooldownNs = 160_000_000L)
-                is SimEvent.DirtMound -> playSfx("dirt_mound_thump", 0.85f)
-                is SimEvent.BridgeDeployed -> playSfx("bridge_deploy_clang", 0.85f)
-                is SimEvent.NapalmSplash -> playSfx("napalm_sizzle", 0.8f)
-                is SimEvent.ShieldHit -> playSfx(if (ev.ricochet) "shield_ricochet" else "shield_absorb", 0.85f)
-                is SimEvent.ParachuteOpen -> playSfx("parachute_pop", 0.8f)
-                is SimEvent.CrateCollected -> playSfx("crate_collect", 0.9f)
+                is SimEvent.DirtSlump -> playSfx("dirt_slump_rumble", 0.45f, pitchJitter = 0.08f, minCooldownNs = 160_000_000L)
+                is SimEvent.DirtMound -> playSfx("dirt_mound_thump", 0.85f, pan = worldXToPan(ev.x), pitchJitter = 0.06f)
+                is SimEvent.BridgeDeployed -> playSfx("bridge_deploy_clang", 0.86f, pan = worldXToPan(ev.x), pitchJitter = 0.04f)
+                is SimEvent.NapalmSplash -> playSfx("napalm_sizzle", 0.82f, pan = worldXToPan(ev.x), pitchJitter = 0.07f)
+                is SimEvent.ShieldHit -> playSfx(
+                    if (ev.ricochet) "shield_ricochet" else "shield_absorb",
+                    0.86f,
+                    pan = worldXToPan(ev.x),
+                    pitchJitter = 0.07f,
+                )
+                is SimEvent.ShieldBroken -> playSfx("shield_break", 0.92f, pan = worldXToPan(ev.x), pitchJitter = 0.04f)
+                is SimEvent.ParachuteOpen -> playSfx("parachute_pop", 0.82f, pan = worldXToPan(ev.x), pitchJitter = 0.05f)
+                is SimEvent.TankLanded -> {
+                    if (ev.impactSpeed > 70f) {
+                        val vol = (ev.impactSpeed / 280f).coerceIn(0.45f, 0.95f)
+                        playSfx("tank_land_thud", vol, pan = worldXToPan(ev.x), pitchJitter = 0.07f)
+                        if (ev.fallDamage > 0) triggerHaptic(HapticKind.FIRE_LIGHT)
+                    }
+                }
+                is SimEvent.CrateCollected -> playSfx("crate_collect", 0.90f, pan = worldXToPan(ev.x))
                 is SimEvent.TurnChanged -> if (ev.isHuman) playSfx("turn_chime", 0.65f)
                 is SimEvent.TankDestroyed -> {
-                    playSfx("explosion_large", 0.95f)
+                    playSfx("tank_destroy_boom", 0.98f, pan = worldXToPan(ev.x), pitchJitter = 0.05f)
+                    duckMusic(0.48f)
                     triggerHaptic(HapticKind.EXPLOSION)
                 }
                 is SimEvent.MatchEnded -> triggerHaptic(HapticKind.MATCH_OVER)
-                is SimEvent.RoundEnded -> Unit
+                is SimEvent.RoundEnded,
+                is SimEvent.TankKnocked,
+                is SimEvent.DamagePopup -> Unit
             }
         }
     }
@@ -211,14 +254,35 @@ class CraterAudioController(
         musicMap.clear()
     }
 
-    private fun playSfx(name: String, volume: Float, minCooldownNs: Long = DEFAULT_SFX_COOLDOWN_NS) {
+    private fun duckMusic(targetFactor: Float) {
+        if (targetFactor < musicDuckFactor) {
+            musicDuckFactor = targetFactor
+            currentTrack?.let { tr ->
+                musicMap[tr]?.volume = BASE_MUSIC_VOLUME * musicDuckFactor
+            }
+        }
+    }
+
+    private fun worldXToPan(worldX: Float): Float {
+        if (worldX <= 0f) return 0f
+        return ((worldX / TerrainField.WORLD_W) * 2f - 1f).coerceIn(-0.72f, 0.72f)
+    }
+
+    private fun playSfx(
+        name: String,
+        volume: Float,
+        pan: Float = 0f,
+        pitchJitter: Float = 0f,
+        minCooldownNs: Long = DEFAULT_SFX_COOLDOWN_NS,
+    ) {
         if (!soundEnabled) return
         val sound = sfxMap[name] ?: return
         val now = System.nanoTime()
         val prev = lastPlayTimeNs[name] ?: 0L
         if (now - prev < minCooldownNs) return
         lastPlayTimeNs[name] = now
-        sound.play(volume)
+        val pitch = if (pitchJitter > 0f) MathUtils.random(1f - pitchJitter, 1f + pitchJitter) else 1f
+        sound.play(volume, pitch, pan)
     }
 
     private fun triggerHaptic(kind: HapticKind) {
@@ -232,6 +296,7 @@ class CraterAudioController(
             if (desired != null) {
                 val m = musicMap[desired]
                 if (m != null && !m.isPlaying && desired != MusicTrack.VICTORY) {
+                    m.volume = BASE_MUSIC_VOLUME * musicDuckFactor
                     m.play()
                 }
             }
@@ -242,7 +307,10 @@ class CraterAudioController(
         }
         currentTrack = desired
         if (desired != null) {
-            musicMap[desired]?.play()
+            musicMap[desired]?.apply {
+                volume = BASE_MUSIC_VOLUME * musicDuckFactor
+                play()
+            }
         }
     }
 
@@ -252,6 +320,7 @@ class CraterAudioController(
     }
 
     companion object {
+        private const val BASE_MUSIC_VOLUME = 0.42f
         private const val DEFAULT_SFX_COOLDOWN_NS = 50_000_000L // 50 ms >= 45 ms budget
     }
 }

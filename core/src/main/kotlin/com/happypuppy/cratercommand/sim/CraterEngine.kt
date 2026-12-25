@@ -170,7 +170,12 @@ class CraterEngine {
             val (sx, sy) = spawns[idx]
             tank.x = sx
             tank.y = sy
+            tank.vx = 0f
             tank.vy = 0f
+            tank.hullAngleDeg = terrain.terrainSlopeAngleDeg(sx, sy)
+            tank.recoilTimer = 0f
+            tank.muzzleFlashTimer = 0f
+            tank.wheelPhase = 0f
             tank.falling = false
             tank.fallStartY = sy
             tank.parachuteOpen = false
@@ -352,6 +357,8 @@ class CraterEngine {
         }
         tank.x = nx
         tank.y = newSupport
+        tank.hullAngleDeg = terrain.terrainSlopeAngleDeg(nx, newSupport)
+        tank.wheelPhase += stepX * 0.45f
         driveFuelProgress += abs(stepX)
         if (driveFuelProgress >= 14f) {
             driveFuelProgress -= 14f
@@ -451,7 +458,16 @@ class CraterEngine {
         }
 
         val heavy = spec.blastRadius >= 45f || spec.behavior == WeaponBehavior.MIRV_SPLIT
-        eventQueue.add(SimEvent.Fired(tank.index, weaponId, heavy))
+        val rad = tank.angleDeg * (PI.toFloat() / 180f)
+        val muzzleX = tank.x + cos(rad) * 18f
+        val muzzleY = tank.y + 10f + sin(rad) * 18f
+        tank.recoilTimer = if (heavy) 0.24f else 0.16f
+        tank.muzzleFlashTimer = if (heavy) 0.12f else 0.08f
+        if (spec.behavior != WeaponBehavior.SELF_CLEARING && spec.behavior != WeaponBehavior.LASER_BEAM) {
+            val recoilKick = if (heavy) 24f else 10f
+            tank.vx -= cos(rad) * recoilKick
+        }
+        eventQueue.add(SimEvent.Fired(tank.index, weaponId, heavy, muzzleX, muzzleY, tank.angleDeg))
 
         // Instant self-clearing blast (Self Unbury / Riot Charge)
         if (spec.behavior == WeaponBehavior.SELF_CLEARING) {
@@ -472,9 +488,6 @@ class CraterEngine {
         }
 
         val (vx0, vy0) = BallisticsSystem.initialVelocity(tank.angleDeg, tank.power)
-        val rad = tank.angleDeg * (PI.toFloat() / 180f)
-        val muzzleX = tank.x + cos(rad) * 18f
-        val muzzleY = tank.y + 10f + sin(rad) * 18f
 
         tank.ghostArc.clear()
 
@@ -529,8 +542,15 @@ class CraterEngine {
                     if (t.shieldHp > 0 && t.shieldType.laserImmune) {
                         // Aegis Core stops laser beam
                         t.shieldHp = (t.shieldHp - 25).coerceAtLeast(0)
-                        if (t.shieldHp == 0) t.shieldType = ShieldType.NONE
-                        eventQueue.add(SimEvent.ShieldHit(t.index, ricochet = true))
+                        val broken = t.shieldHp == 0
+                        if (broken) t.shieldType = ShieldType.NONE
+                        eventQueue.add(SimEvent.ShieldHit(t.index, ricochet = true, wx, wy))
+                        if (broken) {
+                            eventQueue.add(SimEvent.ShieldBroken(t.index, t.x, t.y + 10f))
+                            eventQueue.add(SimEvent.DamagePopup(t.x, t.y + 38f, "SHIELD DOWN!", 0x22D3EE))
+                        } else {
+                            eventQueue.add(SimEvent.DamagePopup(t.x, t.y + 38f, "BLOCKED!", 0x22D3EE))
+                        }
                         endX = wx
                         endY = wy
                         hitAegis = true
@@ -628,7 +648,7 @@ class CraterEngine {
         // Check if turn resolution is finished
         if (turnResolving && projectiles.isEmpty() && napalmEmbers.isEmpty() &&
             (!config.fallingDirtEnabled || !terrain.hasActiveSlump) &&
-            tanks.none { it.alive && it.falling }
+            tanks.none { it.alive && (it.falling || abs(it.vx) > 8f) }
         ) {
             settleTimer -= dt
             if (settleTimer <= 0f) {
@@ -662,6 +682,7 @@ class CraterEngine {
                 iter.remove()
                 continue
             }
+            val wasBurrowing = p.burrowing
             val outcome = BallisticsSystem.stepProjectile(
                 proj = p,
                 dt = dt,
@@ -674,9 +695,31 @@ class CraterEngine {
                 weather = currentWeather,
             )
             when (outcome) {
-                BallisticsSystem.StepOutcome.InFlight -> Unit
+                BallisticsSystem.StepOutcome.InFlight -> {
+                    if (p.burrowing) {
+                        p.burrowSfxTimer -= dt
+                        if (!wasBurrowing || p.burrowSfxTimer <= 0f) {
+                            eventQueue.add(SimEvent.Burrow(p.x, p.y))
+                            p.burrowSfxTimer = 0.14f
+                        }
+                    } else if (!p.whistled && !p.isSubmunition && !p.rolling &&
+                        p.vy < -175f && p.y > 110f &&
+                        OrdnanceCatalog.weapon(p.weaponId).behavior != WeaponBehavior.TRACER
+                    ) {
+                        p.whistled = true
+                        eventQueue.add(SimEvent.ShellWhistle(p.x, p.y))
+                    }
+                }
                 is BallisticsSystem.StepOutcome.Bounce -> {
-                    eventQueue.add(SimEvent.Bounce(outcome.x, outcome.y))
+                    if (outcome.shieldTankIndex >= 0) {
+                        eventQueue.add(SimEvent.ShieldHit(outcome.shieldTankIndex, ricochet = true, outcome.x, outcome.y))
+                        eventQueue.add(SimEvent.DamagePopup(outcome.x, outcome.y + 24f, "RICOCHET!", 0x22D3EE))
+                        if (outcome.shieldBroken) {
+                            eventQueue.add(SimEvent.ShieldBroken(outcome.shieldTankIndex, outcome.x, outcome.y))
+                        }
+                    } else {
+                        eventQueue.add(SimEvent.Bounce(outcome.x, outcome.y))
+                    }
                 }
                 is BallisticsSystem.StepOutcome.Split -> {
                     p.hasSplit = true
@@ -826,7 +869,7 @@ class CraterEngine {
             WeaponBehavior.NAPALM -> {
                 val caches = mutableListOf<Pair<Float, Float>>()
                 terrain.carveCrater(x, y, spec.blastRadius * 0.65f, vaporizeBedrock = false, breachedCaches = caches)
-                applyBlastDamage(x, y, spec.blastRadius, spec.maxDamage, proj.ownerIndex, isPlasma = false)
+                applyBlastDamage(x, y, spec.blastRadius, spec.maxDamage, proj.ownerIndex, isPlasma = false, knockbackScale = 0.5f)
                 val emberCount = if (proj.weaponId == WeaponId.INFERNO_GEL) 18 else 12
                 for (i in 0 until emberCount) {
                     napalmEmbers.add(
@@ -848,18 +891,19 @@ class CraterEngine {
             WeaponBehavior.SKIPPER -> {
                 val caches = mutableListOf<Pair<Float, Float>>()
                 terrain.carveCrater(x, y, spec.blastRadius, vaporizeBedrock = false, breachedCaches = caches)
-                applyBlastDamage(x, y, spec.blastRadius, spec.maxDamage, proj.ownerIndex, isPlasma = false)
+                applyBlastDamage(x, y, spec.blastRadius, spec.maxDamage, proj.ownerIndex, isPlasma = false, knockbackScale = 0.85f)
                 shockwaves.add(ShockwaveFx(x, y, spec.blastRadius, 0.25f, 0.25f, 0xF59E0B))
                 eventQueue.add(SimEvent.Explosion(x, y, spec.blastRadius, isNuke = false))
                 triggerBreachedCaches(caches, proj.ownerIndex)
 
                 if (proj.hopsRemaining > 0) {
                     proj.hopsRemaining--
-                    proj.x = x
-                    proj.y = y + 8f
-                    val hopVx = if (abs(proj.vx) < 40f) 95f else proj.vx * 0.72f
+                    val (nx, ny) = terrain.surfaceNormal(x, y)
+                    proj.x = x + nx * 4f
+                    proj.y = y + maxOf(6f, ny * 8f)
+                    val hopVx = if (abs(proj.vx) < 40f) 95f else proj.vx * 0.72f + nx * 55f
                     proj.vx = hopVx
-                    proj.vy = 195f
+                    proj.vy = (185f + ny * 35f).coerceIn(150f, 230f)
                     eventQueue.add(SimEvent.Bounce(proj.x, proj.y))
                     return true
                 }
@@ -876,7 +920,15 @@ class CraterEngine {
                     owner.gearCounts[GearId.POWER_CELL] = owner.gearOf(GearId.POWER_CELL) - 1
                     dmg += 25
                 }
-                applyBlastDamage(x, y, spec.blastRadius, dmg, proj.ownerIndex, isPlasma = spec.behavior == WeaponBehavior.PLASMA_ORB)
+                applyBlastDamage(
+                    x = x,
+                    y = y,
+                    radius = spec.blastRadius,
+                    maxDamage = dmg,
+                    attackerIndex = proj.ownerIndex,
+                    isPlasma = spec.behavior == WeaponBehavior.PLASMA_ORB,
+                    knockbackScale = spec.knockbackImpulse,
+                )
 
                 val isNuke = spec.blastRadius >= 55f
                 val color = if (isNuke) 0xFB7185 else 0xF59E0B
@@ -905,6 +957,7 @@ class CraterEngine {
         maxDamage: Int,
         attackerIndex: Int,
         isPlasma: Boolean,
+        knockbackScale: Float = 1.0f,
     ) {
         if (maxDamage <= 0) return
         val effectiveRadius = radius + BallisticsSystem.TANK_HIT_RADIUS
@@ -918,15 +971,23 @@ class CraterEngine {
             val falloff = (1f - (dist / effectiveRadius) * 0.72f).coerceIn(0.25f, 1.0f)
             var rawDmg = (maxDamage * falloff).roundToInt().coerceAtLeast(1)
             val attacker = tanks.getOrNull(attackerIndex)
+            val hadShield = tank.shieldHp > 0
 
             if (tank.shieldHp > 0) {
                 val shieldAbsorb = minOf(tank.shieldHp, if (isPlasma) (rawDmg * 1.2f).roundToInt() else rawDmg)
                 tank.shieldHp -= shieldAbsorb
                 rawDmg = (rawDmg - shieldAbsorb).coerceAtLeast(0)
-                if (tank.shieldHp == 0) {
+                val shieldBroken = tank.shieldHp == 0
+                if (shieldBroken) {
                     tank.shieldType = ShieldType.NONE
                 }
-                eventQueue.add(SimEvent.ShieldHit(tank.index, ricochet = false))
+                eventQueue.add(SimEvent.ShieldHit(tank.index, ricochet = false, tank.x, tank.y + 10f))
+                if (shieldBroken) {
+                    eventQueue.add(SimEvent.ShieldBroken(tank.index, tank.x, tank.y + 10f))
+                    eventQueue.add(SimEvent.DamagePopup(tank.x, tank.y + 44f, "SHIELD DOWN!", 0x22D3EE))
+                } else {
+                    eventQueue.add(SimEvent.DamagePopup(tank.x, tank.y + 40f, "-$shieldAbsorb SHD", 0x22D3EE))
+                }
                 if (attacker != null && attacker.index != tank.index) {
                     economy.awardDamageCash(attacker, hullDmg = 0, shieldDmg = shieldAbsorb)
                 }
@@ -935,10 +996,28 @@ class CraterEngine {
             if (rawDmg > 0) {
                 applyHullDamage(tank, rawDmg, attackerIndex)
             }
+
+            // Deterministic 16-bit radial shockwave knockback for surviving tanks
+            if (tank.alive && knockbackScale > 0f) {
+                val shieldDamp = if (hadShield) 0.45f else 1.0f
+                val impulse = (radius * 2.15f * knockbackScale * falloff * shieldDamp).coerceIn(0f, 220f)
+                if (impulse >= 24f) {
+                    val safeDist = dist.coerceAtLeast(4f)
+                    val nx = if (dist < 4f) (if (tank.x < TerrainField.WORLD_W * 0.5f) 0.4f else -0.4f) else (dx / safeDist)
+                    tank.vx = (tank.vx + nx * impulse * 0.72f).coerceIn(-210f, 210f)
+                    if (impulse >= 72f && !tank.falling) {
+                        tank.vy = maxOf(tank.vy, (impulse * 0.52f).coerceAtMost(135f))
+                        tank.falling = true
+                        tank.fallStartY = tank.y
+                        tank.parachuteOpen = false
+                    }
+                    eventQueue.add(SimEvent.TankKnocked(tank.index, tank.x, tank.y, impulse))
+                }
+            }
         }
     }
 
-    private fun applyHullDamage(target: TankState, amount: Int, attackerIndex: Int) {
+    private fun applyHullDamage(target: TankState, amount: Int, attackerIndex: Int, popupColorRgb: Int = 0xFB7185) {
         if (!target.alive || amount <= 0) return
         val dealt = minOf(target.hp, amount)
         target.hp -= dealt
@@ -950,12 +1029,14 @@ class CraterEngine {
         if (attacker != null && attacker.index != target.index) {
             economy.awardDamageCash(attacker, hullDmg = dealt, shieldDmg = 0)
         }
+        eventQueue.add(SimEvent.DamagePopup(target.x, target.y + 36f, "-$dealt", popupColorRgb))
         if (target.hp <= 0) {
             target.hp = 0
             if (attacker != null && attacker.index != target.index) {
                 economy.awardKillBounty(attacker)
             }
-            eventQueue.add(SimEvent.TankDestroyed(target.index, attackerIndex))
+            eventQueue.add(SimEvent.TankDestroyed(target.index, attackerIndex, target.x, target.y + 8f))
+            eventQueue.add(SimEvent.DamagePopup(target.x, target.y + 52f, "DESTROYED!", 0xF59E0B))
         }
     }
 
@@ -1033,32 +1114,61 @@ class CraterEngine {
             tank.gearCounts[g] = (tank.gearCounts[g] ?: 0) + 1
             label = "${OrdnanceCatalog.gear(g).shortName} +1"
         }
-        eventQueue.add(SimEvent.CrateCollected(tank.index, label))
+        eventQueue.add(SimEvent.CrateCollected(tank.index, label, crate.x, crate.y))
+        eventQueue.add(SimEvent.DamagePopup(tank.x, tank.y + 42f, label, 0x34D399))
     }
 
     private fun stepFallingTanks(dt: Float) {
         for (tank in tanks) {
+            if (tank.recoilTimer > 0f) tank.recoilTimer = (tank.recoilTimer - dt).coerceAtLeast(0f)
+            if (tank.muzzleFlashTimer > 0f) tank.muzzleFlashTimer = (tank.muzzleFlashTimer - dt).coerceAtLeast(0f)
             if (!tank.alive) continue
+
+            // Horizontal sliding / knockback velocity with ground friction & cliff clamping
+            if (abs(tank.vx) > 2f) {
+                val nx = (tank.x + tank.vx * dt).coerceIn(24f, TerrainField.WORLD_W - 24f)
+                val stepSupport = terrain.supportYUnderTank(nx, tank.y, maxClimbCells = 6)
+                if (!tank.falling && stepSupport - tank.y > 16f) {
+                    // Hit steep cliff face -> arrest slide with subtle rebound
+                    tank.vx = -tank.vx * 0.25f
+                } else {
+                    tank.wheelPhase += (nx - tank.x) * 0.45f
+                    tank.x = nx
+                    if (!tank.falling && stepSupport <= tank.y + 12f && stepSupport >= tank.y - 6f) {
+                        tank.y = stepSupport
+                    }
+                    checkCratePickups(tank)
+                }
+                val drag = if (tank.falling) 0.992f else 0.78f
+                tank.vx *= drag
+                if (abs(tank.vx) < 2f) tank.vx = 0f
+            }
+
             val support = terrain.supportYUnderTank(tank.x, tank.y, maxClimbCells = 3)
-            if (tank.y > support + 1.5f) {
+            if (tank.y > support + 1.5f || tank.vy > 0f) {
                 if (!tank.falling) {
                     tank.falling = true
                     tank.fallStartY = tank.y
                     tank.vy = 0f
                     tank.parachuteOpen = false
                 }
+                if (tank.y > tank.fallStartY) {
+                    tank.fallStartY = tank.y
+                }
                 val fallDist = tank.fallStartY - tank.y
-                if (fallDist > 28f && !tank.parachuteOpen && tank.gearOf(GearId.CHUTE_PACK) > 0) {
+                if (fallDist > 28f && tank.vy < 0f && !tank.parachuteOpen && tank.gearOf(GearId.CHUTE_PACK) > 0) {
                     tank.gearCounts[GearId.CHUTE_PACK] = tank.gearOf(GearId.CHUTE_PACK) - 1
                     tank.parachuteOpen = true
-                    eventQueue.add(SimEvent.ParachuteOpen(tank.index))
+                    eventQueue.add(SimEvent.ParachuteOpen(tank.index, tank.x, tank.y + 18f))
                 }
                 tank.vy -= 380f * dt
                 if (tank.parachuteOpen && tank.vy < -55f) {
                     tank.vy = -55f
                 }
                 tank.y += tank.vy * dt
-                if (tank.y <= support) {
+                val targetTilt = if (tank.parachuteOpen) 0f else (tank.vx * 0.10f).coerceIn(-18f, 18f)
+                tank.hullAngleDeg += (targetTilt - tank.hullAngleDeg) * (dt * 6f).coerceIn(0f, 1f)
+                if (tank.y <= support && tank.vy <= 0f) {
                     landTank(tank, support)
                 }
             } else {
@@ -1067,18 +1177,25 @@ class CraterEngine {
                 } else {
                     tank.y = support
                 }
+                val targetSlope = terrain.terrainSlopeAngleDeg(tank.x, tank.y)
+                tank.hullAngleDeg += (targetSlope - tank.hullAngleDeg) * (dt * 12f).coerceIn(0f, 1f)
             }
         }
     }
 
     private fun landTank(tank: TankState, supportY: Float) {
         val totalDrop = (tank.fallStartY - supportY).coerceAtLeast(0f)
+        val impactSpeed = abs(tank.vy)
         tank.y = supportY
         tank.vy = 0f
+        tank.vx *= 0.45f
+        var fallDmg = 0
         if (!tank.parachuteOpen && totalDrop > 28f) {
-            val fallDmg = ((totalDrop - 28f) * 0.85f).roundToInt().coerceIn(4, 65)
-            applyHullDamage(tank, fallDmg, -1)
+            fallDmg = ((totalDrop - 28f) * 0.85f).roundToInt().coerceIn(4, 65)
+            applyHullDamage(tank, fallDmg, -1, popupColorRgb = 0xF59E0B)
         }
+        eventQueue.add(SimEvent.TankLanded(tank.index, tank.x, supportY, impactSpeed, fallDmg))
+        tank.hullAngleDeg = terrain.terrainSlopeAngleDeg(tank.x, supportY)
         tank.falling = false
         tank.parachuteOpen = false
     }
