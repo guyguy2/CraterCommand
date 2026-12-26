@@ -24,6 +24,84 @@ object UiIcons {
     // Precomputed 5-point star unit vectors (10 alternating outer/inner vertices)
     private val STAR_COS = FloatArray(10) { i -> cos((90.0 + i * 36.0) * PI / 180.0).toFloat() }
     private val STAR_SIN = FloatArray(10) { i -> sin((90.0 + i * 36.0) * PI / 180.0).toFloat() }
+    private const val DIAG_45 = 0.70710677f
+
+    /**
+     * Bold launching artillery shell with ignition blast rays for the icon-only Fire button.
+     * Zero per-frame allocations (no capturing local functions).
+     */
+    fun drawFireIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        val fx = DIAG_45 * scale
+        val fy = DIAG_45 * scale
+        val px = -fy
+        val py = fx
+
+        shapes.color = color
+        // Stabilizer base / drive band at shell tail
+        drawQuad(
+            shapes,
+            cx + fx * -2.6f + px * -5.8f, cy + fy * -2.6f + py * -5.8f,
+            cx + fx * -2.6f + px * +5.8f, cy + fy * -2.6f + py * +5.8f,
+            cx + fx * -0.2f + px * +4.6f, cy + fy * -0.2f + py * +4.6f,
+            cx + fx * -0.2f + px * -4.6f, cy + fy * -0.2f + py * -4.6f,
+        )
+        // Main cylindrical shell body
+        drawQuad(
+            shapes,
+            cx + fx * -1.4f + px * -4.5f, cy + fy * -1.4f + py * -4.5f,
+            cx + fx * -1.4f + px * +4.5f, cy + fy * -1.4f + py * +4.5f,
+            cx + fx * +5.4f + px * +4.5f, cy + fy * +5.4f + py * +4.5f,
+            cx + fx * +5.4f + px * -4.5f, cy + fy * +5.4f + py * -4.5f,
+        )
+        // Curved ogive shoulder + pointed artillery warhead nose
+        drawQuad(
+            shapes,
+            cx + fx * +5.2f + px * -4.5f, cy + fy * +5.2f + py * -4.5f,
+            cx + fx * +5.2f + px * +4.5f, cy + fy * +5.2f + py * +4.5f,
+            cx + fx * +8.8f + px * +2.8f, cy + fy * +8.8f + py * +2.8f,
+            cx + fx * +8.8f + px * -2.8f, cy + fy * +8.8f + py * -2.8f,
+        )
+        shapes.triangle(
+            cx + fx * +8.6f + px * -2.9f, cy + fy * +8.6f + py * -2.9f,
+            cx + fx * +8.6f + px * +2.9f, cy + fy * +8.6f + py * +2.9f,
+            cx + fx * +12.8f, cy + fy * +12.8f,
+        )
+
+        // Crisp warhead collar cutout for high-contrast silhouette readability
+        shapes.color = bgCutout
+        drawQuad(
+            shapes,
+            cx + fx * +2.8f + px * -4.8f, cy + fy * +2.8f + py * -4.8f,
+            cx + fx * +2.8f + px * +4.8f, cy + fy * +2.8f + py * +4.8f,
+            cx + fx * +4.2f + px * +4.8f, cy + fy * +4.2f + py * +4.8f,
+            cx + fx * +4.2f + px * -4.8f, cy + fy * +4.2f + py * -4.8f,
+        )
+
+        // Three-tongue ignition / muzzle blast rays trailing the shell
+        shapes.color = color
+        shapes.triangle(
+            cx + fx * -4.0f + px * -2.6f, cy + fy * -4.0f + py * -2.6f,
+            cx + fx * -4.0f + px * +2.6f, cy + fy * -4.0f + py * +2.6f,
+            cx + fx * -12.6f, cy + fy * -12.6f,
+        )
+        shapes.triangle(
+            cx + fx * -3.6f + px * +2.6f, cy + fy * -3.6f + py * +2.6f,
+            cx + fx * -5.6f + px * +5.4f, cy + fy * -5.6f + py * +5.4f,
+            cx + fx * -10.2f + px * +7.6f, cy + fy * -10.2f + py * +7.6f,
+        )
+        shapes.triangle(
+            cx + fx * -3.6f + px * -2.6f, cy + fy * -3.6f + py * -2.6f,
+            cx + fx * -5.6f + px * -5.4f, cy + fy * -5.6f + py * -5.4f,
+            cx + fx * -10.2f + px * -7.6f, cy + fy * -10.2f + py * -7.6f,
+        )
+    }
 
     fun drawPauseIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
         val barW = 5.2f * scale

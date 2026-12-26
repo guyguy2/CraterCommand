@@ -27,7 +27,6 @@ object UiTypography {
     const val ABOUT_APP_NAME: Float = 0.72f
 
     // Primary CTAs (0.56..0.62 -> 15.4..17.0 sp)
-    const val HUD_FIRE: Float = 0.62f
     const val STEPPER_SIGN: Float = 0.62f
     const val CTA_PRIMARY: Float = 0.60f
     const val CTA_PRIMARY_WIDE: Float = 0.56f
@@ -51,11 +50,9 @@ object UiTypography {
 
     // HUD & battlefield tags (0.40..0.48 -> 11.0..13.2 sp)
     const val HUD_TOP_BTN: Float = 0.48f
-    const val HUD_STEPPER: Float = 0.48f
     const val HUD_TOP_BAR: Float = 0.46f
     const val HUD_WIND_BAR: Float = 0.44f
     const val HUD_GEAR_BTN: Float = 0.44f
-    const val HUD_READOUT: Float = 0.44f
     const val HUD_DRAWER_ITEM: Float = 0.42f
     const val HUD_AMMO: Float = 0.40f
     const val BATTLEFIELD_TANK_TAG: Float = 0.50f
@@ -657,20 +654,9 @@ object CraterUiLayout {
     data class BottomRailGeometry(
         val railTopY: Float,
         val hudBottomY: Float,
-        val compact: Boolean,
-        val gearElevated: Boolean,
-        val fuelElevated: Boolean,
         val ammo: HitRect,
         val guide: HitRect,
         val fuse: HitRect,
-        val angMinus5: HitRect,
-        val angMinus1: HitRect,
-        val angPlus1: HitRect,
-        val angPlus5: HitRect,
-        val pwrMinus5: HitRect,
-        val pwrMinus1: HitRect,
-        val pwrPlus1: HitRect,
-        val pwrPlus5: HitRect,
         val driveLeft: HitRect,
         val driveRight: HitRect,
         val fire: HitRect,
@@ -683,94 +669,39 @@ object CraterUiLayout {
         safeBottom: Float,
         safeLeft: Float,
         safeRight: Float,
-        hasGear: Boolean,
-        hasFuel: Boolean,
     ): BottomRailGeometry {
-        val baseY = safeBottom + 6f
-        val btnH = 60f
-        val railTopY = baseY + 68f
+        val railTopY = safeBottom + 72f
         val hudBottomY = worldH - safeTop - 68f
+        val fireH = 64f
+        val fireY = safeBottom + 4f
+        val btnH = 60f
+        val btnY = safeBottom + 6f
 
         val margin = 12f
         val leftX = safeLeft + margin
         val rightX = worldW - safeRight - margin
-        val usableW = (rightX - leftX).coerceAtLeast(480f)
 
-        val normalRequired = 142f +
-            (if (hasGear) 10f + 50f + 6f + 50f + 10f else 14f) +
-            (48f * 4 + 6f * 2 + 68f) * 2 + 14f +
-            (if (hasFuel) 48f * 2 + 6f + 10f else 10f) +
-            100f
-        val compact = usableW < normalRequired
+        val ammoW = 148f
+        val gearW = 52f
+        val driveW = 52f
+        val fireW = 76f
+        val gap = 8f
+        val sectionGap = 10f
 
-        val ammoW = if (compact) 124f else 142f
-        val fireW = if (compact) 82f else 100f
-        val gearW = if (compact) 48f else 50f
-        val stepW = 48f
-        val readoutW = if (compact) 50f else 68f
-        val gap = if (compact) 2f else 6f
-        val sectionGap = if (compact) 4f else 10f
-        val deckGap = if (compact) 6f else 14f
+        val ammo = HitRect(leftX, btnY, ammoW, btnH)
+        val guide = HitRect(ammo.x + ammo.w + sectionGap, btnY, gearW, btnH)
+        val fuse = HitRect(guide.x + guide.w + gap, btnY, gearW, btnH)
 
-        val ammo = HitRect(leftX, baseY, ammoW, btnH)
-        val fire = HitRect(rightX - fireW, baseY, fireW, 64f)
-        var driveRight = HitRect(fire.x - sectionGap - stepW, baseY, stepW, btnH)
-        var driveLeft = HitRect(driveRight.x - gap - stepW, baseY, stepW, btnH)
-        var guide = HitRect(ammo.x + ammo.w + sectionGap, baseY, gearW, btnH)
-        var fuse = HitRect(guide.x + guide.w + gap, baseY, gearW, btnH)
-
-        val deckW = stepW * 4 + gap * 2 + readoutW
-        val totalDecksW = deckW * 2 + deckGap
-
-        var gearElevated = false
-        var fuelElevated = false
-        var centerLeft = if (hasGear) fuse.x + fuse.w + sectionGap else ammo.x + ammo.w + deckGap
-        var centerRight = if (hasFuel) driveLeft.x - sectionGap else fire.x - sectionGap
-
-        val secondaryY = railTopY + 8f
-        if (hasGear && totalDecksW > (centerRight - centerLeft)) {
-            gearElevated = true
-            guide = HitRect(ammo.x, secondaryY, gearW, btnH)
-            fuse = HitRect(guide.x + gearW + gap, secondaryY, gearW, btnH)
-            centerLeft = ammo.x + ammo.w + deckGap
-        }
-        if (hasFuel && totalDecksW > (centerRight - centerLeft)) {
-            fuelElevated = true
-            driveRight = HitRect(fire.x + fire.w - stepW, secondaryY, stepW, btnH)
-            driveLeft = HitRect(driveRight.x - gap - stepW, secondaryY, stepW, btnH)
-            centerRight = fire.x - sectionGap
-        }
-
-        val decksStart = (centerLeft + (centerRight - centerLeft - totalDecksW) * 0.5f)
-            .coerceAtLeast(centerLeft)
-
-        val angMinus5 = HitRect(decksStart, baseY, stepW, btnH)
-        val angMinus1 = HitRect(angMinus5.x + stepW + gap, baseY, stepW, btnH)
-        val angPlus1 = HitRect(angMinus1.x + stepW + readoutW, baseY, stepW, btnH)
-        val angPlus5 = HitRect(angPlus1.x + stepW + gap, baseY, stepW, btnH)
-
-        val pwrMinus5 = HitRect(angPlus5.x + stepW + deckGap, baseY, stepW, btnH)
-        val pwrMinus1 = HitRect(pwrMinus5.x + stepW + gap, baseY, stepW, btnH)
-        val pwrPlus1 = HitRect(pwrMinus1.x + stepW + readoutW, baseY, stepW, btnH)
-        val pwrPlus5 = HitRect(pwrPlus1.x + stepW + gap, baseY, stepW, btnH)
+        val fire = HitRect(rightX - fireW, fireY, fireW, fireH)
+        val driveRight = HitRect(fire.x - sectionGap - driveW, btnY, driveW, btnH)
+        val driveLeft = HitRect(driveRight.x - gap - driveW, btnY, driveW, btnH)
 
         return BottomRailGeometry(
             railTopY = railTopY,
             hudBottomY = hudBottomY,
-            compact = compact,
-            gearElevated = gearElevated,
-            fuelElevated = fuelElevated,
             ammo = ammo,
             guide = guide,
             fuse = fuse,
-            angMinus5 = angMinus5,
-            angMinus1 = angMinus1,
-            angPlus1 = angPlus1,
-            angPlus5 = angPlus5,
-            pwrMinus5 = pwrMinus5,
-            pwrMinus1 = pwrMinus1,
-            pwrPlus1 = pwrPlus1,
-            pwrPlus5 = pwrPlus5,
             driveLeft = driveLeft,
             driveRight = driveRight,
             fire = fire,

@@ -638,13 +638,6 @@ class CraterHudAndModals(
             }
 
             val btnBg = if (humanActive) GameUiPalette.SURFACE_ELEVATED else GameUiPalette.SURFACE_CARD
-            for (r in listOf(
-                input.angMinus5Rect, input.angMinus1Rect, input.angPlus1Rect, input.angPlus5Rect,
-                input.pwrMinus5Rect, input.pwrMinus1Rect, input.pwrPlus1Rect, input.pwrPlus5Rect,
-            )) {
-                GameUiPrimitives.drawButtonFilled(shapes, r, btnBg, GameUiPalette.BORDER_SUBTLE, 8f)
-            }
-
             if (tank.gearOf(GearId.DRIVE_FUEL) > 0) {
                 GameUiPrimitives.drawButtonFilled(shapes, input.driveLeftRect, btnBg, GameUiPalette.BORDER_SUBTLE, 8f)
                 GameUiPrimitives.drawButtonFilled(shapes, input.driveRightRect, btnBg, GameUiPalette.BORDER_SUBTLE, 8f)
@@ -792,35 +785,6 @@ class CraterHudAndModals(
                     color = if (tank.contactFuseActive) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
                 )
             }
-
-            drawStepLabel(batch, font, input.angMinus5Rect, "-5")
-            drawStepLabel(batch, font, input.angMinus1Rect, "-1")
-            val angMidX = (input.angMinus1Rect.x + input.angMinus1Rect.w + input.angPlus1Rect.x) * 0.5f
-            GameUiPrimitives.drawCenteredText(
-                batch, font, layout, "ANG\n${tank.angleDeg.toString().padStart(3, '0')}",
-                angMidX, input.angMinus1Rect.centerY,
-                scale = fontScaleFactor * UiTypography.HUD_READOUT, color = GameUiPalette.ACCENT_PRIMARY,
-            )
-            drawStepLabel(batch, font, input.angPlus1Rect, "+1")
-            drawStepLabel(batch, font, input.angPlus5Rect, "+5")
-
-            drawStepLabel(batch, font, input.pwrMinus5Rect, "-5")
-            drawStepLabel(batch, font, input.pwrMinus1Rect, "-1")
-            val pwrMidX = (input.pwrMinus1Rect.x + input.pwrMinus1Rect.w + input.pwrPlus1Rect.x) * 0.5f
-            GameUiPrimitives.drawCenteredText(
-                batch, font, layout, "PWR\n${tank.power.toString().padStart(3, '0')}",
-                pwrMidX, input.pwrMinus1Rect.centerY,
-                scale = fontScaleFactor * UiTypography.HUD_READOUT, color = GameUiPalette.ACCENT_WARN,
-            )
-            drawStepLabel(batch, font, input.pwrPlus1Rect, "+1")
-            drawStepLabel(batch, font, input.pwrPlus5Rect, "+5")
-
-            GameUiPrimitives.drawCenteredText(
-                batch, font, layout, if (humanActive) "FIRE" else "WAIT",
-                input.fireRect.centerX, input.fireRect.centerY,
-                scale = fontScaleFactor * UiTypography.HUD_FIRE,
-                color = if (humanActive) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_SECONDARY,
-            )
         }
 
         // Weapon Drawer text & icons
@@ -879,20 +843,24 @@ class CraterHudAndModals(
             )
         }
         UiIcons.drawPauseIcon(shapes, pauseBtnRect.centerX, pauseBtnRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.95f)
-        if (tank != null && tank.gearOf(GearId.DRIVE_FUEL) > 0) {
-            val arrowColor = if (humanActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY
-            UiIcons.drawLeftArrowIcon(shapes, input.driveLeftRect.centerX, input.driveLeftRect.centerY, arrowColor, scale = 0.95f)
-            UiIcons.drawRightArrowIcon(shapes, input.driveRightRect.centerX, input.driveRightRect.centerY, arrowColor, scale = 0.95f)
+        if (tank != null) {
+            if (tank.gearOf(GearId.DRIVE_FUEL) > 0) {
+                val arrowColor = if (humanActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+                UiIcons.drawLeftArrowIcon(shapes, input.driveLeftRect.centerX, input.driveLeftRect.centerY, arrowColor, scale = 0.95f)
+                UiIcons.drawRightArrowIcon(shapes, input.driveRightRect.centerX, input.driveRightRect.centerY, arrowColor, scale = 0.95f)
+            }
+            val fireIconColor = if (humanActive) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_SECONDARY
+            val fireBgCutout = if (humanActive) GameUiPalette.ACCENT_WARN else GameUiPalette.SURFACE_ELEVATED
+            UiIcons.drawFireIcon(
+                shapes,
+                input.fireRect.centerX,
+                input.fireRect.centerY,
+                color = fireIconColor,
+                bgCutout = fireBgCutout,
+                scale = 1.60f,
+            )
         }
         shapes.end()
-    }
-
-    private fun drawStepLabel(batch: SpriteBatch, font: BitmapFont, rect: HitRect, text: String) {
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, text,
-            rect.centerX, rect.centerY,
-            scale = fontScaleFactor * UiTypography.HUD_STEPPER, color = GameUiPalette.TEXT_PRIMARY,
-        )
     }
 
     private fun renderTitle(

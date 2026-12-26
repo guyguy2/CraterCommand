@@ -27,6 +27,8 @@ class UiIconControlsTest {
         assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.HUD_CAMERA_FIT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_DRIVE_LEFT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_DRIVE_RIGHT.tier)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_FIRE.tier)
+        assertTrue("RAIL_FIRE minSize must be >= 64", CraterUiControls.RAIL_FIRE.minSize >= 64f)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.SETTINGS_CLOSE.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.ABOUT_CLOSE.tier)
         assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.HUD_FAST_FORWARD.tier)
@@ -43,6 +45,28 @@ class UiIconControlsTest {
         assertTrue("gap cam->pause >= 8", top.pauseBtn.x - (top.camBtn.x + top.camBtn.w) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap topBar->fit >= 8", top.topBarY - (top.fitBtn.y + top.fitBtn.h) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap modePill->fit >= 8", top.fitBtn.x - (top.modePill.x + top.modePill.w) >= CraterUiControls.MIN_CONTROL_GAP)
+    }
+
+    @Test
+    fun bottomRailIconButtonsMeetTouchFloorsAndEightUnitGaps() {
+        val rail = CraterUiLayout.bottomRail(960f, 540f, 0f, 0f, 0f, 0f)
+        assertTrue("fire w >= 64", rail.fire.w >= CraterUiControls.RAIL_FIRE.minSize)
+        assertTrue("fire h >= 64", rail.fire.h >= CraterUiControls.RAIL_FIRE.minSize)
+        for ((name, rect) in listOf(
+            "ammo" to rail.ammo,
+            "guide" to rail.guide,
+            "fuse" to rail.fuse,
+            "driveLeft" to rail.driveLeft,
+            "driveRight" to rail.driveRight,
+        )) {
+            assertTrue("$name w >= 48", rect.w >= CraterUiControls.MIN_TOUCH_TARGET)
+            assertTrue("$name h >= 48", rect.h >= CraterUiControls.MIN_TOUCH_TARGET)
+        }
+        assertTrue("gap ammo->guide >= 8", rail.guide.x - (rail.ammo.x + rail.ammo.w) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("gap guide->fuse >= 8", rail.fuse.x - (rail.guide.x + rail.guide.w) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("gap driveLeft->driveRight >= 8", rail.driveRight.x - (rail.driveLeft.x + rail.driveLeft.w) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("gap driveRight->fire >= 8", rail.fire.x - (rail.driveRight.x + rail.driveRight.w) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("center clear gap fuse->driveLeft >= 8", rail.driveLeft.x - (rail.fuse.x + rail.fuse.w) >= CraterUiControls.MIN_CONTROL_GAP)
     }
 
     @Test

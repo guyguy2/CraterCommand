@@ -1,3 +1,3 @@
-Aim & Power Scale Update (1.1.4):
-- Simplified shot power to a cleaner 0-100 scale with -5 / -1 / +1 / +5 steppers that map directly to tank hull health
-- Fixed aim reticle radius so dragging scales smoothly across the full 0-100 power range with a max-power cap gauge along the sightline
+Clean HUD Update (1.1.5):
+- Replaced the lower-right Fire button text with a bold launching-shell icon
+- Removed the bottom angle and power stepper clutter in favor of direct drag aiming

@@ -27,6 +27,7 @@ object CraterUiControls {
     val HUD_PAUSE = IconControlSpec("hud_pause", "Pause match", ControlPresentationTier.ICON_ONLY)
     val RAIL_DRIVE_LEFT = IconControlSpec("rail_drive_left", "Drive tank left", ControlPresentationTier.ICON_ONLY)
     val RAIL_DRIVE_RIGHT = IconControlSpec("rail_drive_right", "Drive tank right", ControlPresentationTier.ICON_ONLY)
+    val RAIL_FIRE = IconControlSpec("rail_fire", "Fire selected weapon", ControlPresentationTier.ICON_ONLY, minSize = 64f)
 
     val TITLE_SETTINGS = IconControlSpec("title_settings", "Open settings", ControlPresentationTier.ICON_AND_LABEL)
     val TITLE_ABOUT = IconControlSpec("title_about", "About Crater Command", ControlPresentationTier.ICON_AND_LABEL)
@@ -59,6 +60,7 @@ object CraterUiControls {
         HUD_PAUSE,
         RAIL_DRIVE_LEFT,
         RAIL_DRIVE_RIGHT,
+        RAIL_FIRE,
         TITLE_SETTINGS,
         TITLE_ABOUT,
         CAMPAIGN_BACK,

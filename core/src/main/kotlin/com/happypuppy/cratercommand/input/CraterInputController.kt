@@ -29,16 +29,6 @@ class CraterInputController(
     val guideRect = HitRect()
     val fuseRect = HitRect()
 
-    val angMinus5Rect = HitRect()
-    val angMinus1Rect = HitRect()
-    val angPlus1Rect = HitRect()
-    val angPlus5Rect = HitRect()
-
-    val pwrMinus5Rect = HitRect()
-    val pwrMinus1Rect = HitRect()
-    val pwrPlus1Rect = HitRect()
-    val pwrPlus5Rect = HitRect()
-
     val driveLeftRect = HitRect()
     val driveRightRect = HitRect()
     val fireRect = HitRect()
@@ -53,10 +43,8 @@ class CraterInputController(
     val isActivelyPanning: Boolean
         get() = activeIntent == ActiveSwipeIntent.PAN_MAP || activeIntent == ActiveSwipeIntent.PINCH_ZOOM
 
-    private var railTopY: Float = 84f
-    private var hudBottomY: Float = 488f
-    private var gearElevated: Boolean = false
-    private var fuelElevated: Boolean = false
+    private var railTopY: Float = 72f
+    private var hudBottomY: Float = 472f
     private var viewW: Float = 960f
     private var viewH: Float = 540f
     private var lastLayoutKeyW: Float = -1f
@@ -65,8 +53,6 @@ class CraterInputController(
     private var lastSafeBottom: Float = -1f
     private var lastSafeLeft: Float = -1f
     private var lastSafeRight: Float = -1f
-    private var lastHasGear: Boolean = false
-    private var lastHasFuel: Boolean = false
 
     private var pointerA: Int = -1
     private var pointerB: Int = -1
@@ -99,19 +85,12 @@ class CraterInputController(
         viewW = worldW
         viewH = worldH
 
-        val tank = engine.activeTank()
-        val hasGear = (tank?.gearOf(GearId.HEAT_GUIDANCE) ?: 0) > 0 ||
-            (tank?.gearOf(GearId.CONTACT_TRIGGER) ?: 0) > 0
-        val hasFuel = (tank?.gearOf(GearId.DRIVE_FUEL) ?: 0) > 0
-
         if (worldW == lastLayoutKeyW &&
             worldH == lastLayoutKeyH &&
             safeTop == lastSafeTop &&
             safeBottom == lastSafeBottom &&
             safeLeft == lastSafeLeft &&
-            safeRight == lastSafeRight &&
-            hasGear == lastHasGear &&
-            hasFuel == lastHasFuel
+            safeRight == lastSafeRight
         ) {
             return
         }
@@ -121,8 +100,6 @@ class CraterInputController(
         lastSafeBottom = safeBottom
         lastSafeLeft = safeLeft
         lastSafeRight = safeRight
-        lastHasGear = hasGear
-        lastHasFuel = hasFuel
 
         val rail = CraterUiLayout.bottomRail(
             worldW = worldW,
@@ -131,24 +108,12 @@ class CraterInputController(
             safeBottom = safeBottom,
             safeLeft = safeLeft,
             safeRight = safeRight,
-            hasGear = hasGear,
-            hasFuel = hasFuel,
         )
         railTopY = rail.railTopY
         hudBottomY = rail.hudBottomY
-        gearElevated = rail.gearElevated
-        fuelElevated = rail.fuelElevated
         ammoRect.set(rail.ammo)
         guideRect.set(rail.guide)
         fuseRect.set(rail.fuse)
-        angMinus5Rect.set(rail.angMinus5)
-        angMinus1Rect.set(rail.angMinus1)
-        angPlus1Rect.set(rail.angPlus1)
-        angPlus5Rect.set(rail.angPlus5)
-        pwrMinus5Rect.set(rail.pwrMinus5)
-        pwrMinus1Rect.set(rail.pwrMinus1)
-        pwrPlus1Rect.set(rail.pwrPlus1)
-        pwrPlus5Rect.set(rail.pwrPlus5)
         driveLeftRect.set(rail.driveLeft)
         driveRightRect.set(rail.driveRight)
         fireRect.set(rail.fire)
@@ -171,26 +136,6 @@ class CraterInputController(
         val tank = engine.activeTank()
         val humanActive = tank != null && tank.isHuman && tank.alive && engine.projectiles.isEmpty()
 
-        // Secondary elevated strip controls (narrow/cutout landscape when gear or fuel lifts above rail)
-        if (humanActive && !weaponDrawerOpen) {
-            when {
-                fuelElevated && tank.gearOf(GearId.DRIVE_FUEL) > 0 && driveLeftRect.contains(uiX, uiY) -> {
-                    if (engine.driveActiveTank(-1)) onTreadMove()
-                    return true
-                }
-                fuelElevated && tank.gearOf(GearId.DRIVE_FUEL) > 0 && driveRightRect.contains(uiX, uiY) -> {
-                    if (engine.driveActiveTank(+1)) onTreadMove()
-                    return true
-                }
-                gearElevated && tank.gearOf(GearId.HEAT_GUIDANCE) > 0 && guideRect.contains(uiX, uiY) -> {
-                    engine.toggleActiveGuidance(); onTapAudio(); return true
-                }
-                gearElevated && tank.gearOf(GearId.CONTACT_TRIGGER) > 0 && fuseRect.contains(uiX, uiY) -> {
-                    engine.toggleActiveContactFuse(); onTapAudio(); return true
-                }
-            }
-        }
-
         // Bottom command rail hit-tests
         if (uiY <= railTopY) {
             if (!humanActive) return true
@@ -203,30 +148,6 @@ class CraterInputController(
                 fireRect.contains(uiX, uiY) -> {
                     firePointer = pointer
                     return true
-                }
-                angMinus5Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(+5, 0); onAimDetent(); return true
-                }
-                angMinus1Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(+1, 0); onAimDetent(); return true
-                }
-                angPlus1Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(-1, 0); onAimDetent(); return true
-                }
-                angPlus5Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(-5, 0); onAimDetent(); return true
-                }
-                pwrMinus5Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(0, -5); onAimDetent(); return true
-                }
-                pwrMinus1Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(0, -1); onAimDetent(); return true
-                }
-                pwrPlus1Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(0, +1); onAimDetent(); return true
-                }
-                pwrPlus5Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(0, +5); onAimDetent(); return true
                 }
                 tank.gearOf(GearId.DRIVE_FUEL) > 0 && driveLeftRect.contains(uiX, uiY) -> {
                     if (engine.driveActiveTank(-1)) onTreadMove()

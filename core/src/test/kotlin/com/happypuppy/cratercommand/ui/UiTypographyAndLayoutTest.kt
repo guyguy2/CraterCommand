@@ -215,7 +215,6 @@ class UiTypographyAndLayoutTest {
             "TITLE_WIDE" to UiTypography.TITLE_WIDE,
             "TITLE_SHOP" to UiTypography.TITLE_SHOP,
             "ABOUT_APP_NAME" to UiTypography.ABOUT_APP_NAME,
-            "HUD_FIRE" to UiTypography.HUD_FIRE,
             "STEPPER_SIGN" to UiTypography.STEPPER_SIGN,
             "CTA_PRIMARY" to UiTypography.CTA_PRIMARY,
             "CTA_PRIMARY_WIDE" to UiTypography.CTA_PRIMARY_WIDE,
@@ -233,11 +232,9 @@ class UiTypographyAndLayoutTest {
             "SHOP_ITEM_SUBTITLE" to UiTypography.SHOP_ITEM_SUBTITLE,
             "SHOP_LOADOUT_BODY" to UiTypography.SHOP_LOADOUT_BODY,
             "HUD_TOP_BTN" to UiTypography.HUD_TOP_BTN,
-            "HUD_STEPPER" to UiTypography.HUD_STEPPER,
             "HUD_TOP_BAR" to UiTypography.HUD_TOP_BAR,
             "HUD_WIND_BAR" to UiTypography.HUD_WIND_BAR,
             "HUD_GEAR_BTN" to UiTypography.HUD_GEAR_BTN,
-            "HUD_READOUT" to UiTypography.HUD_READOUT,
             "HUD_DRAWER_ITEM" to UiTypography.HUD_DRAWER_ITEM,
             "HUD_AMMO" to UiTypography.HUD_AMMO,
             "BATTLEFIELD_TANK_TAG" to UiTypography.BATTLEFIELD_TANK_TAG,
@@ -258,7 +255,6 @@ class UiTypographyAndLayoutTest {
         assertTrue(UiTypography.BUTTON_COMPACT in 0.50f..0.56f)
         assertTrue(UiTypography.CTA_PRIMARY in 0.56f..0.62f)
         assertTrue(UiTypography.CTA_PRIMARY_WIDE in 0.56f..0.62f)
-        assertTrue(UiTypography.HUD_FIRE in 0.56f..0.62f)
         assertTrue(UiTypography.SUBTITLE in 0.42f..0.48f)
         assertTrue(UiTypography.ABOUT_TRUST in 0.42f..0.48f)
         assertTrue(UiTypography.SHOP_ITEM_SUBTITLE in 0.42f..0.48f)
@@ -569,52 +565,38 @@ class UiTypographyAndLayoutTest {
                 )
             }
 
-            // Bottom Command Rail with all optional gear + fuel equipped (worst-case compact stress test)
-            for (combo in listOf(false to false, true to true)) {
-                val (hasGear, hasFuel) = combo
-                val rail = CraterUiLayout.bottomRail(
-                    worldW = vp.worldW,
-                    worldH = vp.worldH,
-                    safeTop = vp.safeTop,
-                    safeBottom = vp.safeBottom,
-                    safeLeft = vp.safeLeft,
-                    safeRight = vp.safeRight,
-                    hasGear = hasGear,
-                    hasFuel = hasFuel,
-                )
-                val targets = mutableListOf(
-                    "ammo" to rail.ammo,
-                    "ang-5" to rail.angMinus5, "ang-1" to rail.angMinus1,
-                    "ang+1" to rail.angPlus1, "ang+5" to rail.angPlus5,
-                    "pwr-5" to rail.pwrMinus5, "pwr-1" to rail.pwrMinus1,
-                    "pwr+1" to rail.pwrPlus1, "pwr+5" to rail.pwrPlus5,
-                    "fire" to rail.fire,
-                )
-                if (hasGear) targets += listOf("guide" to rail.guide, "fuse" to rail.fuse)
-                if (hasFuel) targets += listOf("driveL" to rail.driveLeft, "driveR" to rail.driveRight)
-                assertTouchFloor("$tag BottomRail($hasGear,$hasFuel)", targets)
+            // Bottom Command Rail with all optional gear + fuel equipped (no angle/power steppers; icon-only fire)
+            val rail = CraterUiLayout.bottomRail(
+                worldW = vp.worldW,
+                worldH = vp.worldH,
+                safeTop = vp.safeTop,
+                safeBottom = vp.safeBottom,
+                safeLeft = vp.safeLeft,
+                safeRight = vp.safeRight,
+            )
+            val targets = listOf(
+                "ammo" to rail.ammo,
+                "guide" to rail.guide,
+                "fuse" to rail.fuse,
+                "driveL" to rail.driveLeft,
+                "driveR" to rail.driveRight,
+                "fire" to rail.fire,
+            )
+            assertTouchFloor("$tag BottomRail", targets)
+            assertNoOverlaps("$tag BottomRail", targets)
 
-                val angMidX = (rail.angMinus1.x + rail.angMinus1.w + rail.angPlus1.x) * 0.5f
-                val pwrMidX = (rail.pwrMinus1.x + rail.pwrMinus1.w + rail.pwrPlus1.x) * 0.5f
-                val allBoxes = targets + listOf(
-                    "angReadout" to centeredInkBox("ANG\n180", angMidX, rail.angMinus1.centerY, UiTypography.HUD_READOUT),
-                    "pwrReadout" to centeredInkBox("PWR\n100", pwrMidX, rail.pwrMinus1.centerY, UiTypography.HUD_READOUT),
-                )
-                assertNoOverlaps("$tag BottomRail($hasGear,$hasFuel)", allBoxes)
-
-                val ammo = rail.ammo
-                val ammoCompact = ammo.w < 136f
-                val iconSize = if (ammoCompact) 20f else 28f
-                val iconPad = if (ammoCompact) 3f else 5f
-                for (w in OrdnanceCatalog.weapons) {
-                    val ammoBox = leftInkBox("${w.shortName}\nINF", ammo.x + iconPad + iconSize + 3f, ammo.centerY, UiTypography.HUD_AMMO)
-                    assertTrue("$tag Ammo '${w.shortName}' fits ammoRect $ammo (box=$ammoBox)", inside(ammoBox, ammo, 2f, 2f))
-                    val drawerCard = HitRect(0f, 0f, 204f, 48f)
-                    val drawerBox = leftInkBox("${w.shortName} (x99)", 40f, 24f, UiTypography.HUD_DRAWER_ITEM)
-                    assertTrue("$tag Drawer '${w.shortName}' fits 204x48 card", inside(drawerBox, drawerCard, 4f, 4f))
-                }
-                assertTrue("$tag FIRE label fits", inside(centeredInkBox("FIRE", rail.fire.centerX, rail.fire.centerY, UiTypography.HUD_FIRE), rail.fire, 4f, 4f))
+            val ammo = rail.ammo
+            val ammoCompact = ammo.w < 136f
+            val iconSize = if (ammoCompact) 20f else 28f
+            val iconPad = if (ammoCompact) 3f else 5f
+            for (w in OrdnanceCatalog.weapons) {
+                val ammoBox = leftInkBox("${w.shortName}\nINF", ammo.x + iconPad + iconSize + 3f, ammo.centerY, UiTypography.HUD_AMMO)
+                assertTrue("$tag Ammo '${w.shortName}' fits ammoRect $ammo (box=$ammoBox)", inside(ammoBox, ammo, 2f, 2f))
+                val drawerCard = HitRect(0f, 0f, 204f, 48f)
+                val drawerBox = leftInkBox("${w.shortName} (x99)", 40f, 24f, UiTypography.HUD_DRAWER_ITEM)
+                assertTrue("$tag Drawer '${w.shortName}' fits 204x48 card", inside(drawerBox, drawerCard, 4f, 4f))
             }
+            assertTrue("$tag Fire icon button >= 64x64", rail.fire.w >= 64f && rail.fire.h >= 64f)
         }
     }
 
@@ -632,18 +614,13 @@ class UiTypographyAndLayoutTest {
                     safeBottom = 0f,
                     safeLeft = sL,
                     safeRight = sR,
-                    hasGear = true,
-                    hasFuel = true,
                 )
                 val all = listOf(
                     "ammo" to rail.ammo,
                     "guide" to rail.guide,
                     "fuse" to rail.fuse,
-                    "ang-5" to rail.angMinus5, "ang-1" to rail.angMinus1,
-                    "ang+1" to rail.angPlus1, "ang+5" to rail.angPlus5,
-                    "pwr-5" to rail.pwrMinus5, "pwr-1" to rail.pwrMinus1,
-                    "pwr+1" to rail.pwrPlus1, "pwr+5" to rail.pwrPlus5,
-                    "driveL" to rail.driveLeft, "driveR" to rail.driveRight,
+                    "driveL" to rail.driveLeft,
+                    "driveR" to rail.driveRight,
                     "fire" to rail.fire,
                 )
                 assertTouchFloor(tag, all)
@@ -670,7 +647,7 @@ class UiTypographyAndLayoutTest {
         val rs = CraterUiLayout.roundSummary(960f, 540f)
         val mo = CraterUiLayout.matchOver(960f, 540f)
         val top = CraterUiLayout.topHud(960f, 540f, 0f, 0f, 0f)
-        val rail = CraterUiLayout.bottomRail(960f, 540f, 0f, 0f, 0f, 0f, hasGear = true, hasFuel = true)
+        val rail = CraterUiLayout.bottomRail(960f, 540f, 0f, 0f, 0f, 0f)
 
         val standaloneTargets = listOf(
             "title.playBlitz" to t.playBlitz, "title.campaign" to t.campaign, "title.custom" to t.custom,
@@ -696,7 +673,7 @@ class UiTypographyAndLayoutTest {
             assertTrue("$name width (${rect.w}) must be >= 64u", rect.w >= 64f)
             assertTrue("$name height (${rect.h}) must be >= 64u", rect.h >= 64f)
         }
-        assertTrue("rail stepper height (${rail.angMinus5.h}) must be >= 60u", rail.angMinus5.h >= 60f)
+        assertTrue("rail ammo height (${rail.ammo.h}) must be >= 60u", rail.ammo.h >= 60f)
     }
 
     @Test
