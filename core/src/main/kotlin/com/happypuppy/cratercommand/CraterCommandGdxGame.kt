@@ -160,8 +160,8 @@ class CraterCommandGdxGame(
                     when (keycode) {
                         Input.Keys.LEFT -> { engine.adjustActiveAim(+2, 0); audio.playAimDetent(); return true }
                         Input.Keys.RIGHT -> { engine.adjustActiveAim(-2, 0); audio.playAimDetent(); return true }
-                        Input.Keys.UP -> { engine.adjustActiveAim(0, +15); audio.playAimDetent(); return true }
-                        Input.Keys.DOWN -> { engine.adjustActiveAim(0, -15); audio.playAimDetent(); return true }
+                        Input.Keys.UP -> { engine.adjustActiveAim(0, +2); audio.playAimDetent(); return true }
+                        Input.Keys.DOWN -> { engine.adjustActiveAim(0, -2); audio.playAimDetent(); return true }
                         Input.Keys.A -> { if (engine.driveActiveTank(-1)) audio.playTreadPulse(); return true }
                         Input.Keys.D -> { if (engine.driveActiveTank(+1)) audio.playTreadPulse(); return true }
                         Input.Keys.TAB, Input.Keys.E -> { cycleOwnedWeapon(+1); return true }

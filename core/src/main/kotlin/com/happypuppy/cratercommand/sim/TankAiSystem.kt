@@ -48,10 +48,10 @@ object TankAiSystem {
 
         val (angle, power) = when (personality) {
             AiPersonality.ROOKIE -> {
-                rng.nextInt(20, 160) to rng.nextInt(240, minOf(900, shooter.maxAllowedPower))
+                rng.nextInt(20, 160) to rng.nextInt(24, minOf(90, shooter.maxAllowedPower).coerceAtLeast(25))
             }
             AiPersonality.DIRECT -> {
-                solveDirectWindFree(shooter, target, gravity, rng, jitterDeg = 4, jitterPower = 35)
+                solveDirectWindFree(shooter, target, gravity, rng, jitterDeg = 4, jitterPower = 4)
             }
             AiPersonality.RICOCHET -> {
                 solveRicochetOrDirect(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng)
@@ -60,7 +60,7 @@ object TankAiSystem {
                 solveBracket(shooter, target, gravity, rng)
             }
             AiPersonality.TACTICIAN -> {
-                val direct = solveDirectWindFree(shooter, target, gravity, rng, jitterDeg = 2, jitterPower = 20)
+                val direct = solveDirectWindFree(shooter, target, gravity, rng, jitterDeg = 2, jitterPower = 2)
                 if (hasClearSkyArc(shooter, target, direct.first, direct.second, terrain, gravity, wind, viscosity, wallMode, weather)) {
                     direct
                 } else if (wallMode == WallMode.PADDED || wallMode == WallMode.RUBBER || wallMode == WallMode.SPRING) {
@@ -70,10 +70,10 @@ object TankAiSystem {
                 }
             }
             AiPersonality.CALCULATOR -> {
-                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 18, weaponId = weapon)
+                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 2, weaponId = weapon)
             }
             AiPersonality.OVERLORD -> {
-                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 5, weaponId = weapon)
+                solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 1, weaponId = weapon)
             }
             AiPersonality.MYSTERY -> {
                 solveBracket(shooter, target, gravity, rng)
@@ -87,7 +87,7 @@ object TankAiSystem {
         return AiShotPlan(
             targetIndex = target.index,
             angleDeg = angle.coerceIn(10, 170),
-            power = power.coerceIn(100, shooter.maxAllowedPower),
+            power = power.coerceIn(10, shooter.maxAllowedPower),
             weaponId = weapon,
             useGuidance = useGuidance,
         )
@@ -238,7 +238,7 @@ object TankAiSystem {
         val speedSq = (gravity * absDx * absDx / denom).coerceIn(10_000f, 650_000f)
         val power = (sqrt(speedSq) / BallisticsSystem.BASE_LAUNCH_SPEED).roundToInt()
         val a = (baseAngle + rng.nextInt(-jitterDeg, jitterDeg)).coerceIn(15, 165)
-        val p = (power + rng.nextInt(-jitterPower, jitterPower)).coerceIn(120, shooter.maxAllowedPower)
+        val p = (power + rng.nextInt(-jitterPower, jitterPower)).coerceIn(12, shooter.maxAllowedPower)
         return a to p
     }
 
@@ -255,12 +255,12 @@ object TankAiSystem {
             val facingRight = target.x >= shooter.x
             // If shot fell short (same sign as facing), increase power; if overshot, reduce power
             val shortShot = if (facingRight) lastMissDx > 0f else lastMissDx < 0f
-            val deltaMag = (abs(lastMissDx) * 0.45f).roundToInt().coerceIn(20, 120)
+            val deltaMag = (abs(lastMissDx) * 0.045f).roundToInt().coerceIn(2, 12)
             val nextPower = if (shortShot) lastPower + deltaMag else lastPower - deltaMag
             val nextAngle = (lastAngle + rng.nextInt(-3, 3)).coerceIn(25, 155)
-            nextAngle to nextPower.coerceIn(120, shooter.maxAllowedPower)
+            nextAngle to nextPower.coerceIn(12, shooter.maxAllowedPower)
         } else {
-            solveDirectWindFree(shooter, target, gravity, rng, jitterDeg = 3, jitterPower = 50)
+            solveDirectWindFree(shooter, target, gravity, rng, jitterDeg = 3, jitterPower = 5)
         }
         shooter.aiLastAngleByTarget[target.index] = angle
         shooter.aiLastPowerByTarget[target.index] = power
@@ -291,7 +291,7 @@ object TankAiSystem {
                 val dx = vx - shooter.x
                 val dy = vy - shooter.y
                 val angle = (atan2(abs(dy) + abs(dx) * 0.65f, dx) * (180f / PI.toFloat())).roundToInt().coerceIn(15, 165)
-                for (p in 420..minOf(920, shooter.maxAllowedPower) step 70) {
+                for (p in 42..minOf(92, shooter.maxAllowedPower) step 7) {
                     val miss = simulateMissDistance(shooter, target, angle, p, terrain, wind, gravity, viscosity, wallMode, weather)
                     if (miss < bestScore) {
                         bestScore = miss
@@ -303,7 +303,7 @@ object TankAiSystem {
                 return bestPair
             }
         }
-        return solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 24)
+        return solveExactSimulated(shooter, target, terrain, wind, gravity, viscosity, wallMode, weather, rng, jitterPower = 2)
     }
 
     private fun hasClearSkyArc(
@@ -339,11 +339,11 @@ object TankAiSystem {
         val angles = if (facingRight) listOf(35, 48, 60, 72, 24) else listOf(145, 132, 120, 108, 156)
         var bestMiss = Float.MAX_VALUE
         var bestAngle = angles[1]
-        var bestPower = 500
+        var bestPower = 50
 
         // Coarse grid search
         for (a in angles) {
-            for (p in 200..shooter.maxAllowedPower step 60) {
+            for (p in 20..shooter.maxAllowedPower step 6) {
                 val miss = simulateMissDistance(shooter, target, a, p, terrain, wind, gravity, viscosity, wallMode, weather, weaponId)
                 if (miss < bestMiss) {
                     bestMiss = miss
@@ -356,8 +356,8 @@ object TankAiSystem {
         // Local refinement around best solution
         for (da in -6..6 step 2) {
             val a = (bestAngle + da).coerceIn(10, 170)
-            for (dp in -45..45 step 9) {
-                val p = (bestPower + dp).coerceIn(100, shooter.maxAllowedPower)
+            for (dp in -5..5 step 1) {
+                val p = (bestPower + dp).coerceIn(10, shooter.maxAllowedPower)
                 val miss = simulateMissDistance(shooter, target, a, p, terrain, wind, gravity, viscosity, wallMode, weather, weaponId)
                 if (miss < bestMiss) {
                     bestMiss = miss
@@ -367,7 +367,7 @@ object TankAiSystem {
             }
         }
 
-        val finalP = (bestPower + rng.nextInt(-jitterPower, jitterPower)).coerceIn(100, shooter.maxAllowedPower)
+        val finalP = (bestPower + rng.nextInt(-jitterPower, jitterPower)).coerceIn(10, shooter.maxAllowedPower)
         return bestAngle to finalP
     }
 

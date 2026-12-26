@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  */
 object BallisticsSystem {
     const val SUBSTEPS = 4
-    const val BASE_LAUNCH_SPEED = 0.76f // power 1000 -> 760 u/s
+    const val BASE_LAUNCH_SPEED = 7.6f // power 100 -> 760 u/s
     const val JETSTREAM_MIN_Y = 430f
     const val TANK_HIT_RADIUS = 15f
     const val SHIELD_HIT_RADIUS = 24f

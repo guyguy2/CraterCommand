@@ -586,8 +586,8 @@ class UiTypographyAndLayoutTest {
                     "ammo" to rail.ammo,
                     "ang-5" to rail.angMinus5, "ang-1" to rail.angMinus1,
                     "ang+1" to rail.angPlus1, "ang+5" to rail.angPlus5,
-                    "pwr-25" to rail.pwrMinus25, "pwr-5" to rail.pwrMinus5,
-                    "pwr+5" to rail.pwrPlus5, "pwr+25" to rail.pwrPlus25,
+                    "pwr-5" to rail.pwrMinus5, "pwr-1" to rail.pwrMinus1,
+                    "pwr+1" to rail.pwrPlus1, "pwr+5" to rail.pwrPlus5,
                     "fire" to rail.fire,
                 )
                 if (hasGear) targets += listOf("guide" to rail.guide, "fuse" to rail.fuse)
@@ -595,10 +595,10 @@ class UiTypographyAndLayoutTest {
                 assertTouchFloor("$tag BottomRail($hasGear,$hasFuel)", targets)
 
                 val angMidX = (rail.angMinus1.x + rail.angMinus1.w + rail.angPlus1.x) * 0.5f
-                val pwrMidX = (rail.pwrMinus5.x + rail.pwrMinus5.w + rail.pwrPlus5.x) * 0.5f
+                val pwrMidX = (rail.pwrMinus1.x + rail.pwrMinus1.w + rail.pwrPlus1.x) * 0.5f
                 val allBoxes = targets + listOf(
                     "angReadout" to centeredInkBox("ANG\n180", angMidX, rail.angMinus1.centerY, UiTypography.HUD_READOUT),
-                    "pwrReadout" to centeredInkBox("PWR\n999", pwrMidX, rail.pwrMinus5.centerY, UiTypography.HUD_READOUT),
+                    "pwrReadout" to centeredInkBox("PWR\n100", pwrMidX, rail.pwrMinus1.centerY, UiTypography.HUD_READOUT),
                 )
                 assertNoOverlaps("$tag BottomRail($hasGear,$hasFuel)", allBoxes)
 
@@ -641,8 +641,8 @@ class UiTypographyAndLayoutTest {
                     "fuse" to rail.fuse,
                     "ang-5" to rail.angMinus5, "ang-1" to rail.angMinus1,
                     "ang+1" to rail.angPlus1, "ang+5" to rail.angPlus5,
-                    "pwr-25" to rail.pwrMinus25, "pwr-5" to rail.pwrMinus5,
-                    "pwr+5" to rail.pwrPlus5, "pwr+25" to rail.pwrPlus25,
+                    "pwr-5" to rail.pwrMinus5, "pwr-1" to rail.pwrMinus1,
+                    "pwr+1" to rail.pwrPlus1, "pwr+5" to rail.pwrPlus5,
                     "driveL" to rail.driveLeft, "driveR" to rail.driveRight,
                     "fire" to rail.fire,
                 )

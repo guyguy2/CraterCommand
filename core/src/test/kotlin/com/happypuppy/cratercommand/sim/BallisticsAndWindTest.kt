@@ -177,12 +177,16 @@ class BallisticsAndWindTest {
     }
 
     @Test
-    fun maxAllowedPowerScalesWithHullDamageAndCapsAt1000() {
+    fun maxAllowedPowerScalesWithHullDamageAndCapsAt100() {
         val tank = testTank(0, 100f, 100f)
-        assertEquals(1000, tank.maxAllowedPower)
+        assertEquals(100, tank.maxAllowedPower)
         tank.hp = 40
-        assertEquals(400, tank.maxAllowedPower)
-        tank.maxPowerBonus = 100
-        assertEquals(500, tank.maxAllowedPower)
+        assertEquals(40, tank.maxAllowedPower)
+        tank.maxPowerBonus = 10
+        assertEquals(50, tank.maxAllowedPower)
+
+        val (vx, vy) = BallisticsSystem.initialVelocity(0, TankState.MAX_POWER)
+        assertEquals(760f, vx, 0.01f)
+        assertEquals(0f, vy, 0.01f)
     }
 }

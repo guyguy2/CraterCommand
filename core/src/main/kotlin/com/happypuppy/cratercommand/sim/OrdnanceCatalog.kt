@@ -368,7 +368,7 @@ object OrdnanceCatalog {
             iconKey = "icon_shield",
             basePrice = 1400,
             packCount = 2,
-            description = "+20 max power cap & hull charge; boosts Plasma.",
+            description = "+2 max power cap & hull charge; boosts Plasma.",
         ),
         GearSpec(
             id = GearId.BARRIER_DOME,

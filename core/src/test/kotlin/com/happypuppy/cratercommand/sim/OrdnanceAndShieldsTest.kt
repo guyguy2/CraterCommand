@@ -26,7 +26,7 @@ class OrdnanceAndShieldsTest {
 
         p0.selectedWeapon = WeaponId.SPLIT_MIRV
         p0.angleDeg = 60
-        p0.power = 550
+        p0.power = 55
         engine.fireCurrentTank()
 
         var maxInFlight = 0
@@ -42,7 +42,7 @@ class OrdnanceAndShieldsTest {
         p0b.weaponAmmo[WeaponId.HYDRA_SALVO] = 1
         p0b.selectedWeapon = WeaponId.HYDRA_SALVO
         p0b.angleDeg = 65
-        p0b.power = 550
+        p0b.power = 55
         engine.fireCurrentTank()
 
         var maxHydra = 0
@@ -61,7 +61,7 @@ class OrdnanceAndShieldsTest {
         p0.weaponAmmo[WeaponId.CHAOS_BURST] = 1
         p0.selectedWeapon = WeaponId.CHAOS_BURST
         p0.angleDeg = 70
-        p0.power = 650
+        p0.power = 65
         engine.fireCurrentTank()
 
         var maxChaos = 0
@@ -98,7 +98,7 @@ class OrdnanceAndShieldsTest {
         p0.weaponAmmo[WeaponId.SKIPPER_CHARGE] = 1
         p0.selectedWeapon = WeaponId.SKIPPER_CHARGE
         p0.angleDeg = 35
-        p0.power = 380
+        p0.power = 38
         engine.fireCurrentTank()
 
         val events = mutableListOf<SimEvent>()

@@ -113,7 +113,7 @@ class SixteenBitPhysicsTest {
         shooter.weaponAmmo[WeaponId.HEAVY_SHELL] = 1
         shooter.selectedWeapon = WeaponId.HEAVY_SHELL
         shooter.angleDeg = 72
-        shooter.power = 640
+        shooter.power = 64
         engine.fireCurrentTank()
 
         val events = mutableListOf<SimEvent>()

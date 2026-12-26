@@ -71,7 +71,7 @@ class AiPersonalitiesTest {
         val plan = TankAiSystem.chooseShot(
             poolshark, listOf(poolshark, enemy), terrain, 0f, 260f, 0.012f, WallMode.SPRING, WeatherFront.CLEAR, rng
         )
-        assertTrue(plan.angleDeg in 10..170 && plan.power in 100..1000)
+        assertTrue(plan.angleDeg in 10..170 && plan.power in 10..100)
     }
 
     @Test
@@ -156,7 +156,7 @@ class AiPersonalitiesTest {
                 rightAi, listOf(leftEnemy, rightAi), terrain, 0f, 260f, 0.012f, WallMode.OPEN_SKY, WeatherFront.CLEAR, SplitMix64(42L),
             )
             assertTrue("$personality shooting left must aim left (${plan.angleDeg})", plan.angleDeg in 95..165)
-            assertTrue("$personality shooting left must not clamp to max power (${plan.power})", plan.power < 900)
+            assertTrue("$personality shooting left must not clamp to max power (${plan.power})", plan.power < 90)
             val missDx = simulateImpactDx(rightAi, leftEnemy, plan.angleDeg, plan.power, terrain, 0f)
             assertTrue("$personality shooting left should land near target (missDx=$missDx)", missDx < 220f)
         }

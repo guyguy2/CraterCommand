@@ -139,7 +139,7 @@ class CraterEngine {
                     colorRgb = slot.colorRgb,
                     symbol = slot.symbol,
                     angleDeg = startAngle,
-                    power = 480,
+                    power = 48,
                     cash = matchConfig.startingCash,
                 )
             )
@@ -324,7 +324,7 @@ class CraterEngine {
         val tank = activeTank() ?: return
         if (!tank.isHuman || !tank.alive) return
         tank.angleDeg = (tank.angleDeg + deltaAngle).coerceIn(0, 180)
-        tank.power = (tank.power + deltaPower).coerceIn(20, tank.maxAllowedPower)
+        tank.power = (tank.power + deltaPower).coerceIn(TankState.MIN_POWER, tank.maxAllowedPower)
     }
 
     fun setActiveAim(angleDeg: Int, power: Int) {
@@ -332,7 +332,7 @@ class CraterEngine {
         val tank = activeTank() ?: return
         if (!tank.isHuman || !tank.alive) return
         tank.angleDeg = angleDeg.coerceIn(0, 180)
-        tank.power = power.coerceIn(20, tank.maxAllowedPower)
+        tank.power = power.coerceIn(TankState.MIN_POWER, tank.maxAllowedPower)
     }
 
     fun selectActiveWeapon(weaponId: WeaponId): Boolean {

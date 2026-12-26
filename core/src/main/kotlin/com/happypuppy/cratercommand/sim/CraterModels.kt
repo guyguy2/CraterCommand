@@ -274,7 +274,7 @@ data class TankState(
     var shieldType: ShieldType = ShieldType.NONE,
     var shieldHp: Int = 0,
     var angleDeg: Int = 45,
-    var power: Int = 500,
+    var power: Int = 50,
     var selectedWeapon: WeaponId = WeaponId.LIGHT_SHELL,
     var guidanceActive: Boolean = false,
     var contactFuseActive: Boolean = false,
@@ -297,11 +297,16 @@ data class TankState(
     val alive: Boolean get() = hp > 0
 
     val maxAllowedPower: Int
-        get() = ((hp * 10) + maxPowerBonus).coerceIn(150, 1000)
+        get() = (hp + maxPowerBonus).coerceIn(15, MAX_POWER)
 
     fun clampAim() {
         angleDeg = angleDeg.coerceIn(0, 180)
-        power = power.coerceIn(20, maxAllowedPower)
+        power = power.coerceIn(MIN_POWER, maxAllowedPower)
+    }
+
+    companion object {
+        const val MIN_POWER = 2
+        const val MAX_POWER = 100
     }
 
     fun ammoOf(weapon: WeaponId): Int =

@@ -640,7 +640,7 @@ class CraterHudAndModals(
             val btnBg = if (humanActive) GameUiPalette.SURFACE_ELEVATED else GameUiPalette.SURFACE_CARD
             for (r in listOf(
                 input.angMinus5Rect, input.angMinus1Rect, input.angPlus1Rect, input.angPlus5Rect,
-                input.pwrMinus25Rect, input.pwrMinus5Rect, input.pwrPlus5Rect, input.pwrPlus25Rect,
+                input.pwrMinus5Rect, input.pwrMinus1Rect, input.pwrPlus1Rect, input.pwrPlus5Rect,
             )) {
                 GameUiPrimitives.drawButtonFilled(shapes, r, btnBg, GameUiPalette.BORDER_SUBTLE, 8f)
             }
@@ -804,16 +804,16 @@ class CraterHudAndModals(
             drawStepLabel(batch, font, input.angPlus1Rect, "+1")
             drawStepLabel(batch, font, input.angPlus5Rect, "+5")
 
-            drawStepLabel(batch, font, input.pwrMinus25Rect, "-25")
             drawStepLabel(batch, font, input.pwrMinus5Rect, "-5")
-            val pwrMidX = (input.pwrMinus5Rect.x + input.pwrMinus5Rect.w + input.pwrPlus5Rect.x) * 0.5f
+            drawStepLabel(batch, font, input.pwrMinus1Rect, "-1")
+            val pwrMidX = (input.pwrMinus1Rect.x + input.pwrMinus1Rect.w + input.pwrPlus1Rect.x) * 0.5f
             GameUiPrimitives.drawCenteredText(
                 batch, font, layout, "PWR\n${tank.power.toString().padStart(3, '0')}",
-                pwrMidX, input.pwrMinus5Rect.centerY,
+                pwrMidX, input.pwrMinus1Rect.centerY,
                 scale = fontScaleFactor * UiTypography.HUD_READOUT, color = GameUiPalette.ACCENT_WARN,
             )
+            drawStepLabel(batch, font, input.pwrPlus1Rect, "+1")
             drawStepLabel(batch, font, input.pwrPlus5Rect, "+5")
-            drawStepLabel(batch, font, input.pwrPlus25Rect, "+25")
 
             GameUiPrimitives.drawCenteredText(
                 batch, font, layout, if (humanActive) "FIRE" else "WAIT",

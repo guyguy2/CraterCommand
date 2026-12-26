@@ -22,7 +22,7 @@ class ArenaSwipeLogicAndCratersTest {
             tankX = tankX,
             tankY = tankY,
             angleDeg = 45,
-            power = 480,
+            power = 48,
         )
         assertEquals(ActiveSwipeIntent.AIM_GUN, skyAim)
 
@@ -36,7 +36,7 @@ class ArenaSwipeLogicAndCratersTest {
             tankX = tankX,
             tankY = tankY,
             angleDeg = 45,
-            power = 480,
+            power = 48,
         )
         assertEquals(ActiveSwipeIntent.PAN_MAP, panOverTank)
 
@@ -50,7 +50,7 @@ class ArenaSwipeLogicAndCratersTest {
             tankX = tankX,
             tankY = tankY,
             angleDeg = 45,
-            power = 480,
+            power = 48,
         )
         assertEquals(ActiveSwipeIntent.PAN_MAP, aiTurnPan)
     }
@@ -60,7 +60,7 @@ class ArenaSwipeLogicAndCratersTest {
         val tankX = 240f
         val tankY = 220f
         val angle = 50
-        val power = 320
+        val power = 32
         val (hx, hy) = ArenaSwipeLogic.aimHandleWorldPos(tankX, tankY, angle, power)
 
         // Touch inside tank Aim Ring -> aims gun
@@ -110,6 +110,36 @@ class ArenaSwipeLogicAndCratersTest {
                 power = power,
             ),
         )
+    }
+
+    @Test
+    fun aimHandleRadiusScalesProportionallyAcrossFullPowerRangeWithoutEarlyPlateau() {
+        val tankX = 400f
+        val tankY = 200f
+        val pivotY = tankY + 14f
+        val angle = 45
+        val powers = listOf(10, 30, 60, 80, 100)
+        val distances = powers.map { p ->
+            val (hx, hy) = ArenaSwipeLogic.aimHandleWorldPos(tankX, tankY, angle, p)
+            kotlin.math.hypot(hx - tankX, hy - pivotY)
+        }
+
+        // Every higher power value must sit visibly farther out (specifically 60 < 80 < 100)
+        for (i in 0 until distances.size - 1) {
+            assertTrue(
+                "Handle radius at power ${powers[i + 1]} (${distances[i + 1]}) must exceed power ${powers[i]} (${distances[i]})",
+                distances[i + 1] > distances[i] + 10f,
+            )
+        }
+        assertEquals(ArenaSwipeLogic.AIM_HANDLE_MAX_DIST, distances.last(), 0.5f)
+
+        // Dragging outward scales power within 8..maxAllowedPower (0..100 scale)
+        val (_, lowPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 20f, tankY + 20f, tankX, tankY, maxAllowedPower = 100)
+        val (_, midPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 250f, tankY + 200f, tankX, tankY, maxAllowedPower = 100)
+        val (_, maxPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 600f, tankY + 400f, tankX, tankY, maxAllowedPower = 100)
+        assertEquals(ArenaSwipeLogic.MIN_DRAG_POWER, lowPwr)
+        assertTrue("Mid drag should sit in mid 0..100 range, got $midPwr", midPwr in 50..75)
+        assertEquals(100, maxPwr)
     }
 
     @Test

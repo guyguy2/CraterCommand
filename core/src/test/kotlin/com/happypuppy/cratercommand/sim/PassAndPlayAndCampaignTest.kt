@@ -40,7 +40,7 @@ class PassAndPlayAndCampaignTest {
         assertEquals(GamePhase.PLAYING, engine.phase)
 
         // Fire P1 shot high and out / settle
-        engine.setActiveAim(85, 900)
+        engine.setActiveAim(85, 90)
         assertTrue(engine.fireCurrentTank())
         repeat(420) { engine.stepFixed() }
         // Next human player should see privacy curtain (unless round ended)
@@ -66,7 +66,7 @@ class PassAndPlayAndCampaignTest {
         engine.dismissPassCurtain()
         assertEquals(0, engine.activeTankIndex)
 
-        engine.setActiveAim(45, 500)
+        engine.setActiveAim(45, 50)
         assertTrue(engine.fireCurrentTank())
         // Should still have 0 projectiles in flight while Player 2 sets aim
         assertTrue(engine.projectiles.isEmpty())
@@ -74,7 +74,7 @@ class PassAndPlayAndCampaignTest {
         assertEquals(GamePhase.PASS_CURTAIN, engine.phase)
 
         engine.dismissPassCurtain()
-        engine.setActiveAim(135, 500)
+        engine.setActiveAim(135, 50)
         assertTrue(engine.fireCurrentTank())
         // Both tanks fire simultaneously!
         assertEquals(2, engine.projectiles.size)
@@ -199,7 +199,7 @@ class PassAndPlayAndCampaignTest {
     fun fixedStepAccumulatorClampsLargeDeltaTimeSafely() {
         val engine = CraterEngine()
         engine.startNewMatch(CampaignCatalog.quickPresets[0].config)
-        engine.setActiveAim(60, 450)
+        engine.setActiveAim(60, 45)
         engine.fireCurrentTank()
         // Huge 5-second spike must be clamped to MAX_RAW_DT (0.05s -> 3 ticks)
         val beforeX = engine.projectiles.first().x

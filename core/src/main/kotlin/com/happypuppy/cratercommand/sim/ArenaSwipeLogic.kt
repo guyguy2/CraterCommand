@@ -36,11 +36,21 @@ object ArenaSwipeLogic {
     const val AIM_RING_RADIUS_WORLD = 92f
     const val AIM_HANDLE_HIT_RADIUS_WORLD = 52f
     const val AIM_HANDLE_MIN_DIST = 52f
-    const val AIM_HANDLE_MAX_DIST = 120f
-    const val POWER_PER_WORLD_UNIT = 1.95f
+    const val AIM_HANDLE_MAX_DIST = 180f
+    const val POWER_PER_WORLD_UNIT = 0.195f
+    const val MIN_DRAG_POWER = 8
     const val ZOOMED_IN_THRESHOLD_RATIO = 0.94f
     const val MAP_MODE_INSPECT_ZOOM_RATIO = 0.72f
     const val AIM_COMMIT_DEADZONE_UI = 6f
+
+    /**
+     * Maps power (0..[TankState.MAX_POWER]) proportionally onto the handle travel range
+     * so every power increment visibly extends the aim reticle up to max power.
+     */
+    fun aimHandleDistance(power: Int): Float {
+        val ratio = (power.toFloat() / TankState.MAX_POWER.toFloat()).coerceIn(0f, 1f)
+        return AIM_HANDLE_MIN_DIST + ratio * (AIM_HANDLE_MAX_DIST - AIM_HANDLE_MIN_DIST)
+    }
 
     /**
      * World position of the visible draggable Aim Reticle Handle along the tank's aim vector.
@@ -52,7 +62,7 @@ object ArenaSwipeLogic {
         power: Int,
     ): Pair<Float, Float> {
         val rad = angleDeg.toFloat() * (PI.toFloat() / 180f)
-        val dist = (power / POWER_PER_WORLD_UNIT).coerceIn(AIM_HANDLE_MIN_DIST, AIM_HANDLE_MAX_DIST)
+        val dist = aimHandleDistance(power)
         val pivotY = tankY + 14f
         val hx = (tankX + cos(rad) * dist).coerceIn(16f, TerrainField.WORLD_W - 16f)
         val hy = (pivotY + sin(rad) * dist).coerceIn(16f, TerrainField.WORLD_H - 16f)
@@ -117,7 +127,7 @@ object ArenaSwipeLogic {
         val dy = (worldY - (tankY + 12f)).coerceAtLeast(8f)
         val deg = (atan2(dy, dx) * (180f / PI.toFloat())).roundToInt().coerceIn(5, 175)
         val dist = hypot(dx, dy)
-        val pwr = (dist * POWER_PER_WORLD_UNIT).roundToInt().coerceIn(80, maxAllowedPower.coerceAtLeast(80))
+        val pwr = (dist * POWER_PER_WORLD_UNIT).roundToInt().coerceIn(MIN_DRAG_POWER, maxAllowedPower.coerceAtLeast(MIN_DRAG_POWER))
         return deg to pwr
     }
 }

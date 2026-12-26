@@ -100,10 +100,10 @@ class EconomyAndShopTest {
     @Test
     fun powerCellIncreasesMaxPowerCap() {
         val econ = EconomySystem()
-        val t = tankWithCash(5000).apply { hp = 50 } // normal maxAllowedPower = 500
-        assertEquals(500, t.maxAllowedPower)
+        val t = tankWithCash(5000).apply { hp = 50 } // normal maxAllowedPower = 50
+        assertEquals(50, t.maxAllowedPower)
         assertTrue(econ.buyGear(t, GearId.POWER_CELL, false))
-        assertEquals(520, t.maxAllowedPower)
+        assertEquals(52, t.maxAllowedPower)
     }
 
     @Test

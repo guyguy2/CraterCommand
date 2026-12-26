@@ -103,7 +103,7 @@ class SaveCodecAndContrastTest {
         engine.tanks[0].weaponAmmo[WeaponId.HEAVY_SHELL] = 3
         // Eliminate tank 1 to finish round 1
         engine.tanks[1].hp = 0
-        engine.setActiveAim(45, 300)
+        engine.setActiveAim(45, 30)
         engine.fireCurrentTank()
         repeat(300) { engine.stepFixed() }
         assertEquals(GamePhase.ROUND_SUMMARY, engine.phase)
@@ -124,7 +124,7 @@ class SaveCodecAndContrastTest {
         val p0 = engine.tanks[0]
         p0.weaponAmmo[WeaponId.SPAN_BRIDGE] = 1
         p0.selectedWeapon = WeaponId.SPAN_BRIDGE
-        engine.setActiveAim(55, 450)
+        engine.setActiveAim(55, 45)
         engine.fireCurrentTank()
         val beforeBridge = engine.terrain.countMaterial(TerrainField.MAT_BRIDGE)
         repeat(300) { engine.stepFixed() }

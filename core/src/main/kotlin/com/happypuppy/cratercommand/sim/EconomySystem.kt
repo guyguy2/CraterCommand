@@ -57,7 +57,7 @@ class EconomySystem {
         tank.gearCounts[gear] = (tank.gearCounts[gear] ?: 0) + spec.packCount
         purchaseCountsThisRound[gear.name] = (purchaseCountsThisRound[gear.name] ?: 0) + 1
         if (gear == GearId.POWER_CELL) {
-            tank.maxPowerBonus = (tank.maxPowerBonus + 20).coerceAtMost(200)
+            tank.maxPowerBonus = (tank.maxPowerBonus + 2).coerceAtMost(20)
         }
         return true
     }

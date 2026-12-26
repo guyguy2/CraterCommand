@@ -34,10 +34,10 @@ class CraterInputController(
     val angPlus1Rect = HitRect()
     val angPlus5Rect = HitRect()
 
-    val pwrMinus25Rect = HitRect()
     val pwrMinus5Rect = HitRect()
+    val pwrMinus1Rect = HitRect()
+    val pwrPlus1Rect = HitRect()
     val pwrPlus5Rect = HitRect()
-    val pwrPlus25Rect = HitRect()
 
     val driveLeftRect = HitRect()
     val driveRightRect = HitRect()
@@ -145,10 +145,10 @@ class CraterInputController(
         angMinus1Rect.set(rail.angMinus1)
         angPlus1Rect.set(rail.angPlus1)
         angPlus5Rect.set(rail.angPlus5)
-        pwrMinus25Rect.set(rail.pwrMinus25)
         pwrMinus5Rect.set(rail.pwrMinus5)
+        pwrMinus1Rect.set(rail.pwrMinus1)
+        pwrPlus1Rect.set(rail.pwrPlus1)
         pwrPlus5Rect.set(rail.pwrPlus5)
-        pwrPlus25Rect.set(rail.pwrPlus25)
         driveLeftRect.set(rail.driveLeft)
         driveRightRect.set(rail.driveRight)
         fireRect.set(rail.fire)
@@ -216,17 +216,17 @@ class CraterInputController(
                 angPlus5Rect.contains(uiX, uiY) -> {
                     engine.adjustActiveAim(-5, 0); onAimDetent(); return true
                 }
-                pwrMinus25Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(0, -25); onAimDetent(); return true
-                }
                 pwrMinus5Rect.contains(uiX, uiY) -> {
                     engine.adjustActiveAim(0, -5); onAimDetent(); return true
                 }
+                pwrMinus1Rect.contains(uiX, uiY) -> {
+                    engine.adjustActiveAim(0, -1); onAimDetent(); return true
+                }
+                pwrPlus1Rect.contains(uiX, uiY) -> {
+                    engine.adjustActiveAim(0, +1); onAimDetent(); return true
+                }
                 pwrPlus5Rect.contains(uiX, uiY) -> {
                     engine.adjustActiveAim(0, +5); onAimDetent(); return true
-                }
-                pwrPlus25Rect.contains(uiX, uiY) -> {
-                    engine.adjustActiveAim(0, +25); onAimDetent(); return true
                 }
                 tank.gearOf(GearId.DRIVE_FUEL) > 0 && driveLeftRect.contains(uiX, uiY) -> {
                     if (engine.driveActiveTank(-1)) onTreadMove()

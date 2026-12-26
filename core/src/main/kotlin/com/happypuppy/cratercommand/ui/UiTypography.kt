@@ -73,7 +73,7 @@ object UiTypography {
     fun compactShopGearSummary(gearId: GearId): String = when (gearId) {
         GearId.CHUTE_PACK -> "Stops fall dmg"
         GearId.DRIVE_FUEL -> "Move & climb"
-        GearId.POWER_CELL -> "+20 power cap"
+        GearId.POWER_CELL -> "+2 power cap"
         GearId.BARRIER_DOME -> "65 HP shield"
         GearId.MAG_DEFLECTOR -> "Curves shells"
         GearId.MIRROR_DOME -> "90 HP ricochet"
@@ -667,10 +667,10 @@ object CraterUiLayout {
         val angMinus1: HitRect,
         val angPlus1: HitRect,
         val angPlus5: HitRect,
-        val pwrMinus25: HitRect,
         val pwrMinus5: HitRect,
+        val pwrMinus1: HitRect,
+        val pwrPlus1: HitRect,
         val pwrPlus5: HitRect,
-        val pwrPlus25: HitRect,
         val driveLeft: HitRect,
         val driveRight: HitRect,
         val fire: HitRect,
@@ -749,10 +749,10 @@ object CraterUiLayout {
         val angPlus1 = HitRect(angMinus1.x + stepW + readoutW, baseY, stepW, btnH)
         val angPlus5 = HitRect(angPlus1.x + stepW + gap, baseY, stepW, btnH)
 
-        val pwrMinus25 = HitRect(angPlus5.x + stepW + deckGap, baseY, stepW, btnH)
-        val pwrMinus5 = HitRect(pwrMinus25.x + stepW + gap, baseY, stepW, btnH)
-        val pwrPlus5 = HitRect(pwrMinus5.x + stepW + readoutW, baseY, stepW, btnH)
-        val pwrPlus25 = HitRect(pwrPlus5.x + stepW + gap, baseY, stepW, btnH)
+        val pwrMinus5 = HitRect(angPlus5.x + stepW + deckGap, baseY, stepW, btnH)
+        val pwrMinus1 = HitRect(pwrMinus5.x + stepW + gap, baseY, stepW, btnH)
+        val pwrPlus1 = HitRect(pwrMinus1.x + stepW + readoutW, baseY, stepW, btnH)
+        val pwrPlus5 = HitRect(pwrPlus1.x + stepW + gap, baseY, stepW, btnH)
 
         return BottomRailGeometry(
             railTopY = railTopY,
@@ -767,10 +767,10 @@ object CraterUiLayout {
             angMinus1 = angMinus1,
             angPlus1 = angPlus1,
             angPlus5 = angPlus5,
-            pwrMinus25 = pwrMinus25,
             pwrMinus5 = pwrMinus5,
+            pwrMinus1 = pwrMinus1,
+            pwrPlus1 = pwrPlus1,
             pwrPlus5 = pwrPlus5,
-            pwrPlus25 = pwrPlus25,
             driveLeft = driveLeft,
             driveRight = driveRight,
             fire = fire,

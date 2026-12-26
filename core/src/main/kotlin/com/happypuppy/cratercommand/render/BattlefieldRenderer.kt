@@ -1413,6 +1413,19 @@ class BattlefieldRenderer(
         val dx = hx - pivotX
         val dy = hy - pivotY
         if (isActivelyAiming) {
+            // Subtle max-power gauge track + end-cap tick along the aim ray up to tank.maxAllowedPower
+            val rad = tank.angleDeg.toFloat() * (PI.toFloat() / 180f)
+            val cosR = cos(rad)
+            val sinR = sin(rad)
+            val maxDist = ArenaSwipeLogic.aimHandleDistance(tank.maxAllowedPower)
+            val maxX = (pivotX + cosR * maxDist).coerceIn(16f, TerrainField.WORLD_W - 16f)
+            val maxY = (pivotY + sinR * maxDist).coerceIn(16f, TerrainField.WORLD_H - 16f)
+            shapes.color = scratchColor.set(GameUiPalette.ACCENT_WARN.r, GameUiPalette.ACCENT_WARN.g, GameUiPalette.ACCENT_WARN.b, 0.24f)
+            shapes.rectLine(hx, hy, maxX, maxY, 1.8f)
+            val capHalf = 6f
+            shapes.color = scratchColor.set(GameUiPalette.ACCENT_WARN.r, GameUiPalette.ACCENT_WARN.g, GameUiPalette.ACCENT_WARN.b, 0.55f)
+            shapes.rectLine(maxX - sinR * capHalf, maxY + cosR * capHalf, maxX + sinR * capHalf, maxY - cosR * capHalf, 2.0f)
+
             shapes.color = scratchColor.set(GameUiPalette.ACCENT_WARN.r, GameUiPalette.ACCENT_WARN.g, GameUiPalette.ACCENT_WARN.b, 0.85f)
             shapes.rectLine(pivotX, pivotY, hx, hy, 2.4f)
         } else {

@@ -1,4 +1,3 @@
-Crater & Controls Update (1.1.2):
-- Real scorched-earth craters now carve cleanly through terrain and bridges on every blast, direct tank hit, and wreck explosion with charred soot rims
-- Clear AIM vs MAP top HUD toggle, live on-tank aim protractor and reticle handle, cyan MAP pan frame, and 1-tap FIT view button
-- Smart zoomed-in swipe routing (drag inside the tank aim ring to aim, outside to pan) plus pinch-zoom protection so zooming never nudges your shot
+Aim & Power Scale Update (1.1.4):
+- Simplified shot power to a cleaner 0-100 scale with -5 / -1 / +1 / +5 steppers that map directly to tank hull health
+- Fixed aim reticle radius so dragging scales smoothly across the full 0-100 power range with a max-power cap gauge along the sightline
