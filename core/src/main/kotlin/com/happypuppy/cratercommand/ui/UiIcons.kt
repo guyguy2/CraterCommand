@@ -24,6 +24,14 @@ object UiIcons {
     // Precomputed 5-point star unit vectors (10 alternating outer/inner vertices)
     private val STAR_COS = FloatArray(10) { i -> cos((90.0 + i * 36.0) * PI / 180.0).toFloat() }
     private val STAR_SIN = FloatArray(10) { i -> sin((90.0 + i * 36.0) * PI / 180.0).toFloat() }
+
+    // Precomputed semicircular arch unit vectors (0..180 deg in 10 steps) for padlock shackle
+    private val ARCH_COS = FloatArray(11) { i -> cos((i * 18.0) * PI / 180.0).toFloat() }
+    private val ARCH_SIN = FloatArray(11) { i -> sin((i * 18.0) * PI / 180.0).toFloat() }
+
+    // Precomputed 5-ray upward impact burst unit vectors (18, 54, 90, 126, 162 deg) for contact fuse
+    private val SPARK5_COS = FloatArray(5) { i -> cos((18.0 + i * 36.0) * PI / 180.0).toFloat() }
+    private val SPARK5_SIN = FloatArray(5) { i -> sin((18.0 + i * 36.0) * PI / 180.0).toFloat() }
     private const val DIAG_45 = 0.70710677f
 
     /**
@@ -577,6 +585,435 @@ object UiIcons {
             shapes.color = color
             drawThickLine(shapes, cx - 9.0f * scale, cy - 7.8f * scale, cx + 9.0f * scale, cy + 7.8f * scale, 2.2f * scale)
         }
+    }
+
+    /**
+     * Heat-seeker / radar-homing lock reticle icon for the icon-only Guidance rail toggle.
+     */
+    fun drawHeatGuidanceIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        val o = 10.6f * scale
+        val len = 4.8f * scale
+        val t = 2.2f * scale
+
+        shapes.color = color
+        // Four corner target-lock brackets
+        shapes.rect(cx - o, cy + o - t, len, t)
+        shapes.rect(cx - o, cy + o - len, t, len)
+        shapes.rect(cx + o - len, cy + o - t, len, t)
+        shapes.rect(cx + o - t, cy + o - len, t, len)
+        shapes.rect(cx - o, cy - o, len, t)
+        shapes.rect(cx - o, cy - o, t, len)
+        shapes.rect(cx + o - len, cy - o, len, t)
+        shapes.rect(cx + o - t, cy - o, t, len)
+
+        // Concentric homing ring
+        shapes.circle(cx, cy, 6.8f * scale, 20)
+        shapes.color = bgCutout
+        shapes.circle(cx, cy, 4.6f * scale, 18)
+
+        // Glowing central heat diamond core
+        shapes.color = color
+        val d = 3.0f * scale
+        shapes.triangle(cx, cy + d, cx + d, cy, cx, cy - d)
+        shapes.triangle(cx, cy + d, cx - d, cy, cx, cy - d)
+    }
+
+    /**
+     * Contact-impact detonation spark icon for the icon-only Fuse rail toggle.
+     */
+    fun drawContactFuseIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        val barY = cy - 7.8f * scale
+        val impactY = cy - 4.8f * scale
+
+        // Surface contact strike bar at bottom
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 10.4f * scale,
+            barY - 1.4f * scale,
+            20.8f * scale,
+            2.8f * scale,
+            1.3f * scale,
+            color,
+        )
+
+        // 5-ray detonation spark burst radiating upward from impact point (precomputed unit vectors)
+        shapes.color = color
+        val baseW = 1.9f * scale
+        for (i in 0 until 5) {
+            val ux = SPARK5_COS[i]
+            val uy = SPARK5_SIN[i]
+            val px = -uy * baseW
+            val py = ux * baseW
+            val rayLen = if (i == 2) 14.2f * scale else if (i == 1 || i == 3) 12.6f * scale else 10.8f * scale
+            val startR = 3.2f * scale
+            val sx = cx + ux * startR
+            val sy = impactY + uy * startR
+            shapes.triangle(
+                sx - px, sy - py,
+                sx + px, sy + py,
+                cx + ux * rayLen, impactY + uy * rayLen,
+            )
+        }
+
+        // Detonator core at contact point
+        shapes.circle(cx, impactY, 4.0f * scale, 14)
+        shapes.color = bgCutout
+        shapes.circle(cx, impactY, 1.8f * scale, 10)
+    }
+
+    /**
+     * Bold minus icon (replaces raw ASCII "-" on Match Setup player stepper).
+     */
+    fun drawMinusIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        val w = 18.0f * scale
+        val h = 3.8f * scale
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - w * 0.5f, cy - h * 0.5f, w, h, h * 0.5f, color)
+    }
+
+    /**
+     * Bold plus icon (replaces raw ASCII "+" on Match Setup player stepper).
+     */
+    fun drawPlusIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        val len = 18.0f * scale
+        val thick = 3.8f * scale
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - len * 0.5f, cy - thick * 0.5f, len, thick, thick * 0.5f, color)
+        GameUiPrimitives.drawRoundedRectFilled(shapes, cx - thick * 0.5f, cy - len * 0.5f, thick, len, thick * 0.5f, color)
+    }
+
+    /**
+     * Padlock icon for locked Campaign stage tiles (replaces raw "LOCKED" text).
+     */
+    fun drawPadlockIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        val archCy = cy + 4.4f * scale
+        val rIn = 3.8f * scale
+        val rOut = 6.2f * scale
+        val legThick = 2.4f * scale
+
+        shapes.color = color
+        // Shackle vertical legs
+        shapes.rect(cx - rOut, cy + 0.6f * scale, legThick, 3.8f * scale)
+        shapes.rect(cx + rIn, cy + 0.6f * scale, legThick, 3.8f * scale)
+        // Semicircular shackle arch (precomputed unit vectors, zero per-frame trig)
+        for (i in 0 until 10) {
+            val c0 = ARCH_COS[i]
+            val s0 = ARCH_SIN[i]
+            val c1 = ARCH_COS[i + 1]
+            val s1 = ARCH_SIN[i + 1]
+            drawQuad(
+                shapes,
+                cx + c0 * rIn, archCy + s0 * rIn,
+                cx + c0 * rOut, archCy + s0 * rOut,
+                cx + c1 * rOut, archCy + s1 * rOut,
+                cx + c1 * rIn, archCy + s1 * rIn,
+            )
+        }
+
+        // Solid lock body
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 8.4f * scale,
+            cy - 10.0f * scale,
+            16.8f * scale,
+            11.8f * scale,
+            2.2f * scale,
+            color,
+        )
+
+        // Keyhole cutout
+        shapes.color = bgCutout
+        shapes.circle(cx, cy - 2.8f * scale, 2.1f * scale, 12)
+        shapes.rect(cx - 1.05f * scale, cy - 7.4f * scale, 2.1f * scale, 4.4f * scale)
+    }
+
+    /**
+     * Terrain mound with falling soil crumbs (Match Setup DIRT toggle & Armory Earth/Eng tab).
+     */
+    fun drawTerrainMoundIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        val baseY = cy - 7.6f * scale
+        shapes.color = color
+        // Ground baseline
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 10.6f * scale,
+            baseY,
+            21.2f * scale,
+            2.6f * scale,
+            1.2f * scale,
+            color,
+        )
+        // Primary sculpted hill mound + secondary shoulder ridge
+        shapes.triangle(
+            cx - 9.4f * scale, baseY + 2.0f * scale,
+            cx + 8.6f * scale, baseY + 2.0f * scale,
+            cx - 1.2f * scale, cy + 4.4f * scale,
+        )
+        shapes.triangle(
+            cx - 1.4f * scale, baseY + 2.0f * scale,
+            cx + 9.6f * scale, baseY + 2.0f * scale,
+            cx + 4.6f * scale, cy + 1.4f * scale,
+        )
+        // Subtle contour ridge cutout
+        shapes.color = bgCutout
+        drawThickLine(
+            shapes,
+            cx - 1.2f * scale, cy + 1.4f * scale,
+            cx + 2.4f * scale, baseY + 2.6f * scale,
+            1.5f * scale,
+        )
+        // Falling dirt pebbles above ridge
+        shapes.color = color
+        shapes.circle(cx - 1.2f * scale, cy + 8.2f * scale, 1.7f * scale, 10)
+        shapes.circle(cx + 4.2f * scale, cy + 6.4f * scale, 1.5f * scale, 10)
+        shapes.circle(cx - 5.8f * scale, cy + 5.6f * scale, 1.4f * scale, 10)
+    }
+
+    /**
+     * Cloud and wind/rain streaks icon (Match Setup WX toggle).
+     */
+    fun drawWeatherCloudIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        shapes.color = color
+        // Cloud body
+        GameUiPrimitives.drawRoundedRectFilled(
+            shapes,
+            cx - 8.2f * scale,
+            cy - 1.6f * scale,
+            16.4f * scale,
+            6.2f * scale,
+            3.0f * scale,
+            color,
+        )
+        shapes.circle(cx - 4.4f * scale, cy + 3.4f * scale, 4.2f * scale, 14)
+        shapes.circle(cx + 1.0f * scale, cy + 5.0f * scale, 5.2f * scale, 16)
+        shapes.circle(cx + 5.6f * scale, cy + 2.4f * scale, 3.8f * scale, 14)
+
+        // Angled wind / rain streaks underneath
+        val streakT = 2.0f * scale
+        drawThickLine(shapes, cx - 4.4f * scale, cy - 3.8f * scale, cx - 6.8f * scale, cy - 8.6f * scale, streakT)
+        drawThickLine(shapes, cx + 0.8f * scale, cy - 3.8f * scale, cx - 1.6f * scale, cy - 8.6f * scale, streakT)
+        drawThickLine(shapes, cx + 6.0f * scale, cy - 3.8f * scale, cx + 3.6f * scale, cy - 8.6f * scale, streakT)
+    }
+
+    /**
+     * Coin medallion icon (Match Setup MKT toggle).
+     */
+    fun drawMarketCoinIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        shapes.color = color
+        shapes.circle(cx, cy, 9.6f * scale, 22)
+        shapes.color = bgCutout
+        shapes.circle(cx, cy, 7.2f * scale, 20)
+        shapes.color = color
+        shapes.circle(cx, cy, 5.6f * scale, 18)
+        // Central currency emblem cutout (vertical bar + diamond)
+        shapes.color = bgCutout
+        shapes.rect(cx - 1.1f * scale, cy - 4.2f * scale, 2.2f * scale, 8.4f * scale)
+        val d = 2.6f * scale
+        shapes.triangle(cx, cy + d, cx + d, cy, cx, cy - d)
+        shapes.triangle(cx, cy + d, cx - d, cy, cx, cy - d)
+    }
+
+    /**
+     * Lightning bolt quick-equip icon for Armory Shop AUTO-EQUIP button.
+     */
+    fun drawAutoEquipBoltIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        shapes.color = color
+        // Upper bolt half
+        shapes.triangle(
+            cx + 2.6f * scale, cy + 10.6f * scale,
+            cx - 6.8f * scale, cy - 0.8f * scale,
+            cx + 1.2f * scale, cy - 0.8f * scale,
+        )
+        // Lower bolt half
+        shapes.triangle(
+            cx - 1.2f * scale, cy + 0.8f * scale,
+            cx + 6.8f * scale, cy + 0.8f * scale,
+            cx - 2.6f * scale, cy - 10.6f * scale,
+        )
+        // Accent spark pips
+        shapes.circle(cx - 6.6f * scale, cy + 6.8f * scale, 1.5f * scale, 10)
+        shapes.circle(cx + 6.8f * scale, cy - 6.4f * scale, 1.5f * scale, 10)
+    }
+
+    /**
+     * Compact artillery warhead shell icon (Armory Artillery category tab).
+     */
+    fun drawShellIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        val fx = DIAG_45 * scale
+        val fy = DIAG_45 * scale
+        val px = -fy
+        val py = fx
+
+        shapes.color = color
+        // Tail drive band
+        drawQuad(
+            shapes,
+            cx + fx * -9.2f + px * -4.8f, cy + fy * -9.2f + py * -4.8f,
+            cx + fx * -9.2f + px * +4.8f, cy + fy * -9.2f + py * +4.8f,
+            cx + fx * -6.4f + px * +4.0f, cy + fy * -6.4f + py * +4.0f,
+            cx + fx * -6.4f + px * -4.0f, cy + fy * -6.4f + py * -4.0f,
+        )
+        // Shell body
+        drawQuad(
+            shapes,
+            cx + fx * -6.6f + px * -4.0f, cy + fy * -6.6f + py * -4.0f,
+            cx + fx * -6.6f + px * +4.0f, cy + fy * -6.6f + py * +4.0f,
+            cx + fx * +3.4f + px * +4.0f, cy + fy * +3.4f + py * +4.0f,
+            cx + fx * +3.4f + px * -4.0f, cy + fy * +3.4f + py * -4.0f,
+        )
+        // Nose cone
+        shapes.triangle(
+            cx + fx * +3.2f + px * -4.0f, cy + fy * +3.2f + py * -4.0f,
+            cx + fx * +3.2f + px * +4.0f, cy + fy * +3.2f + py * +4.0f,
+            cx + fx * +10.2f, cy + fy * +10.2f,
+        )
+        // Collar band cutout
+        shapes.color = bgCutout
+        drawQuad(
+            shapes,
+            cx + fx * -0.4f + px * -4.3f, cy + fy * -0.4f + py * -4.3f,
+            cx + fx * -0.4f + px * +4.3f, cy + fy * -0.4f + py * +4.3f,
+            cx + fx * +1.3f + px * +4.3f, cy + fy * +1.3f + py * +4.3f,
+            cx + fx * +1.3f + px * -4.3f, cy + fy * +1.3f + py * -4.3f,
+        )
+    }
+
+    /**
+     * 3-way diverging cluster / MIRV split icon (Armory Cluster/Roll category tab).
+     */
+    fun drawClusterIcon(shapes: ShapeRenderer, cx: Float, cy: Float, color: Color, scale: Float = 1f) {
+        shapes.color = color
+        val topY = cy + 7.6f * scale
+        val stemT = 2.1f * scale
+        // Split apex node
+        shapes.circle(cx, topY, 2.3f * scale, 10)
+        // Three diverging sub-munition stems
+        drawThickLine(shapes, cx, topY, cx - 7.4f * scale, cy - 3.6f * scale, stemT)
+        drawThickLine(shapes, cx, topY, cx, cy - 4.8f * scale, stemT)
+        drawThickLine(shapes, cx, topY, cx + 7.4f * scale, cy - 3.6f * scale, stemT)
+        // Three cluster bomblet heads
+        shapes.circle(cx - 7.4f * scale, cy - 4.8f * scale, 3.2f * scale, 12)
+        shapes.circle(cx, cy - 6.4f * scale, 3.4f * scale, 12)
+        shapes.circle(cx + 7.4f * scale, cy - 4.8f * scale, 3.2f * scale, 12)
+    }
+
+    /**
+     * Stylized flame / energy icon (Armory Energy/Recon category tab).
+     */
+    fun drawFlameIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        shapes.color = color
+        // Outer rounded flame base + sculpted flame tip
+        shapes.circle(cx, cy - 3.2f * scale, 6.4f * scale, 16)
+        shapes.triangle(
+            cx - 6.3f * scale, cy - 2.4f * scale,
+            cx + 6.3f * scale, cy - 2.4f * scale,
+            cx + 0.6f * scale, cy + 9.6f * scale,
+        )
+        shapes.triangle(
+            cx - 5.6f * scale, cy - 0.6f * scale,
+            cx - 1.0f * scale, cy + 1.0f * scale,
+            cx - 4.2f * scale, cy + 6.2f * scale,
+        )
+        // Inner flame core cutout
+        shapes.color = bgCutout
+        shapes.circle(cx, cy - 4.4f * scale, 3.1f * scale, 12)
+        shapes.triangle(
+            cx - 3.0f * scale, cy - 4.0f * scale,
+            cx + 3.0f * scale, cy - 4.0f * scale,
+            cx, cy + 2.6f * scale,
+        )
+    }
+
+    /**
+     * Armored heraldic shield icon (Armory Defense/Gear category tab).
+     */
+    fun drawShieldIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        scale: Float = 1f,
+    ) {
+        shapes.color = color
+        // Upper shield plate
+        drawQuad(
+            shapes,
+            cx - 8.2f * scale, cy + 8.0f * scale,
+            cx + 8.2f * scale, cy + 8.0f * scale,
+            cx + 7.6f * scale, cy - 1.2f * scale,
+            cx - 7.6f * scale, cy - 1.2f * scale,
+        )
+        // Tapered lower shield point
+        shapes.triangle(
+            cx - 7.6f * scale, cy - 1.0f * scale,
+            cx + 7.6f * scale, cy - 1.0f * scale,
+            cx, cy - 9.6f * scale,
+        )
+        // Inner armored cutout + center crest
+        shapes.color = bgCutout
+        drawQuad(
+            shapes,
+            cx - 5.2f * scale, cy + 5.2f * scale,
+            cx + 5.2f * scale, cy + 5.2f * scale,
+            cx + 4.7f * scale, cy - 0.8f * scale,
+            cx - 4.7f * scale, cy - 0.8f * scale,
+        )
+        shapes.triangle(
+            cx - 4.7f * scale, cy - 0.6f * scale,
+            cx + 4.7f * scale, cy - 0.6f * scale,
+            cx, cy - 6.0f * scale,
+        )
+        shapes.color = color
+        shapes.rect(cx - 1.3f * scale, cy - 4.0f * scale, 2.6f * scale, 8.2f * scale)
+        shapes.rect(cx - 3.8f * scale, cy + 0.4f * scale, 7.6f * scale, 2.4f * scale)
     }
 
     /**

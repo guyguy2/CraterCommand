@@ -593,6 +593,7 @@ class UiTypographyAndLayoutTest {
                 "ammo" to rail.ammo,
                 "guide" to rail.guide,
                 "fuse" to rail.fuse,
+                "powerSlider" to rail.powerSlider,
                 "driveL" to rail.driveLeft,
                 "driveR" to rail.driveRight,
                 "fire" to rail.fire,
@@ -600,6 +601,17 @@ class UiTypographyAndLayoutTest {
             assertTouchFloor("$tag BottomRail", targets)
             assertNoOverlaps("$tag BottomRail", targets)
             assertTrue("$tag zoomIn clears bottom rail", top.zoomInBtn.y >= rail.railTopY + 8f)
+            val telemetryBox = centeredInkBox(
+                "ANG 180  |  PWR 100/100",
+                rail.powerSlider.centerX,
+                rail.powerTelemetryY,
+                UiTypography.HUD_WIND_BAR,
+            )
+            assertTrue("$tag Power telemetry fits slider card", inside(telemetryBox, rail.powerSlider, 8f, 3f))
+            assertTrue(
+                "$tag Power telemetry clears slider knob (textBottom=${telemetryBox.y}, knobTop=${rail.powerTrackY + 11f})",
+                telemetryBox.y >= rail.powerTrackY + 11f + 2f,
+            )
 
             val ammo = rail.ammo
             val ammoCompact = ammo.w < 136f
@@ -635,6 +647,7 @@ class UiTypographyAndLayoutTest {
                     "ammo" to rail.ammo,
                     "guide" to rail.guide,
                     "fuse" to rail.fuse,
+                    "powerSlider" to rail.powerSlider,
                     "driveL" to rail.driveLeft,
                     "driveR" to rail.driveRight,
                     "fire" to rail.fire,
@@ -769,6 +782,52 @@ class UiTypographyAndLayoutTest {
             )
             setBoxes.forEach { (n, b) -> assertTrue("$tag Settings '$n' fits clamped card ${set.card}", inside(b, set.card, 4f, 4f)) }
             assertNoOverlaps("$tag Settings-clamped", setBoxes)
+        }
+    }
+
+    @Test
+    fun iconAnnotatedModalTogglesTabsAndAutoEquipFitWithoutOverlap() {
+        for (vp in viewports) {
+            val tag = "${vp.worldW}x${vp.worldH}"
+
+            // Match Setup toggle pills with leading 16u icon + 5u gap
+            val ms = CraterUiLayout.matchSetup(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight)
+            for ((label, rect) in listOf(
+                "DIRT:OFF" to ms.dirtToggle,
+                "WX:OFF" to ms.weatherToggle,
+                "MKT:OFF" to ms.marketToggle,
+            )) {
+                val lblW = textWidth(label, UiTypography.BUTTON_COMPACT)
+                val totalW = 16f + 5f + lblW
+                val contentBox = HitRect(rect.centerX - totalW * 0.5f, rect.centerY - 8f, totalW, 16f)
+                assertTrue("$tag MatchSetup '$label' + icon fits toggle pill $rect", inside(contentBox, rect, 4f, 4f))
+            }
+
+            // Armory Shop stacked icon + label on 5 category tabs + AUTO-EQUIP leading icon
+            val sh = CraterUiLayout.armoryShop(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight)
+            ShopTab.entries.forEachIndexed { i, tab ->
+                val r = sh.tabs[i]
+                val lblBox = centeredInkBox(tab.label, r.centerX, r.y + r.h * 0.28f, UiTypography.SHOP_TAB)
+                val iconScale = if (r.h >= 52f) 0.74f else 0.68f
+                val iconHalf = 10f * iconScale
+                val iconBox = HitRect(r.centerX - iconHalf, r.y + r.h * 0.71f - iconHalf, iconHalf * 2f, iconHalf * 2f)
+                assertTrue("$tag Shop tab '${tab.label}' stacked label fits $r", inside(lblBox, r, 4f, 3f))
+                assertTrue("$tag Shop tab '${tab.label}' stacked icon fits $r", inside(iconBox, r, 4f, 3f))
+                assertFalse("$tag Shop tab '${tab.label}' icon and label must not overlap", overlaps(lblBox, iconBox))
+            }
+            val autoW = 20f + 8f + textWidth("AUTO-EQUIP", UiTypography.BUTTON_SECONDARY)
+            val autoBox = HitRect(sh.autoEquip.centerX - autoW * 0.5f, sh.autoEquip.centerY - 10f, autoW, 20f)
+            assertTrue("$tag Armory AUTO-EQUIP + icon fits ${sh.autoEquip}", inside(autoBox, sh.autoEquip, 6f, 4f))
+
+            // Campaign locked stage padlock clears stage title
+            val camp = CraterUiLayout.campaign(vp.worldW, vp.worldH, vp.safeTop, vp.safeBottom, vp.safeLeft, vp.safeRight)
+            for (st in CampaignCatalog.stages) {
+                val r = camp.stages[st.stageNumber - 1]
+                val titleBox = centeredInkBox("${st.stageNumber}. ${st.biome.label.split(' ')[0].uppercase()}", r.centerX, r.centerY + 14f, UiTypography.SUBTITLE)
+                val lockBox = HitRect(r.centerX - 8f, r.centerY - 14f - 9f, 16f, 19f)
+                assertTrue("$tag Campaign stage ${st.stageNumber} padlock fits $r", inside(lockBox, r, 4f, 4f))
+                assertFalse("$tag Campaign stage ${st.stageNumber} padlock clears title", overlaps(titleBox, lockBox))
+            }
         }
     }
 }

@@ -28,6 +28,15 @@ class CraterInputController(
     val ammoRect = HitRect()
     val guideRect = HitRect()
     val fuseRect = HitRect()
+    val powerSliderRect = HitRect()
+    var powerTrackLeftX: Float = 0f
+        private set
+    var powerTrackRightX: Float = 0f
+        private set
+    var powerTrackY: Float = 0f
+        private set
+    var powerTelemetryY: Float = 0f
+        private set
 
     val driveLeftRect = HitRect()
     val driveRightRect = HitRect()
@@ -40,6 +49,8 @@ class CraterInputController(
         private set
     val isActivelyAiming: Boolean
         get() = activeIntent == ActiveSwipeIntent.AIM_GUN && aimDragCommitted
+    val isScrubbingPower: Boolean
+        get() = powerSliderPointer != -1
     val isActivelyPanning: Boolean
         get() = activeIntent == ActiveSwipeIntent.PAN_MAP || activeIntent == ActiveSwipeIntent.PINCH_ZOOM
 
@@ -60,19 +71,18 @@ class CraterInputController(
     private var ay: Float = 0f
     private var downUiX: Float = 0f
     private var downUiY: Float = 0f
-    private var downBattleX: Float = 0f
-    private var downBattleY: Float = 0f
     private var bx: Float = 0f
     private var by: Float = 0f
     private var lastPinchDist: Float = 0f
     private var firePointer: Int = -1
+    private var powerSliderPointer: Int = -1
     private var lastDetentAngle: Int = -1
+    private var lastDetentPower: Int = -1
 
     // Pinch-aim protection: snapshot aim on finger-1 down so a fast 2-finger pinch never nudges aim
     private var aimSnapshotAngle: Int = -1
     private var aimSnapshotPower: Int = -1
     private var aimDragCommitted: Boolean = false
-    private var hadSecondPointer: Boolean = false
 
     fun updateLayout(
         worldW: Float,
@@ -114,6 +124,11 @@ class CraterInputController(
         ammoRect.set(rail.ammo)
         guideRect.set(rail.guide)
         fuseRect.set(rail.fuse)
+        powerSliderRect.set(rail.powerSlider)
+        powerTrackLeftX = rail.powerTrackLeftX
+        powerTrackRightX = rail.powerTrackRightX
+        powerTrackY = rail.powerTrackY
+        powerTelemetryY = rail.powerTelemetryY
         driveLeftRect.set(rail.driveLeft)
         driveRightRect.set(rail.driveRight)
         fireRect.set(rail.fire)
@@ -124,11 +139,11 @@ class CraterInputController(
         pointerB = -1
         activeIntent = ActiveSwipeIntent.NONE
         firePointer = -1
+        powerSliderPointer = -1
         lastPinchDist = 0f
         aimSnapshotAngle = -1
         aimSnapshotPower = -1
         aimDragCommitted = false
-        hadSecondPointer = false
     }
 
     fun onTouchDown(pointer: Int, uiX: Float, uiY: Float, battleWorldX: Float, battleWorldY: Float): Boolean {
@@ -147,6 +162,12 @@ class CraterInputController(
                 }
                 fireRect.contains(uiX, uiY) -> {
                     firePointer = pointer
+                    return true
+                }
+                powerSliderRect.contains(uiX, uiY) -> {
+                    weaponDrawerOpen = false
+                    powerSliderPointer = pointer
+                    applySliderPower(uiX)
                     return true
                 }
                 tank.gearOf(GearId.DRIVE_FUEL) > 0 && driveLeftRect.contains(uiX, uiY) -> {
@@ -179,9 +200,6 @@ class CraterInputController(
                 ay = uiY
                 downUiX = uiX
                 downUiY = uiY
-                downBattleX = battleWorldX
-                downBattleY = battleWorldY
-                hadSecondPointer = false
                 aimDragCommitted = false
 
                 val resolved = if (tank != null) {
@@ -213,7 +231,6 @@ class CraterInputController(
                 pointerB = pointer
                 bx = uiX
                 by = uiY
-                hadSecondPointer = true
                 if (activeIntent == ActiveSwipeIntent.AIM_GUN && aimSnapshotAngle >= 0 && aimSnapshotPower >= 0) {
                     engine.setActiveAim(aimSnapshotAngle, aimSnapshotPower)
                 }
@@ -229,6 +246,10 @@ class CraterInputController(
     fun onTouchDragged(pointer: Int, uiX: Float, uiY: Float, battleWorldX: Float, battleWorldY: Float): Boolean {
         if (!inputEnabled || engine.phase != GamePhase.PLAYING) return false
         if (pointer == firePointer) return true
+        if (pointer == powerSliderPointer) {
+            applySliderPower(uiX)
+            return true
+        }
 
         if (pointerA != -1 && pointerB != -1) {
             val prevMidX = (ax + bx) * 0.5f
@@ -298,11 +319,12 @@ class CraterInputController(
             }
             return true
         }
+        if (pointer == powerSliderPointer) {
+            powerSliderPointer = -1
+            return true
+        }
         if (pointer == pointerA) {
-            // Single-finger tap in sky (without pinch) still aims toward the tapped point cleanly
-            if (activeIntent == ActiveSwipeIntent.AIM_GUN && !aimDragCommitted && !hadSecondPointer && pointerB == -1) {
-                applySkyVectorAim(downBattleX, downBattleY)
-            }
+            // Bare single-taps in the sky do not snap aim (must drag past deadzone to change aim)
             pointerA = pointerB
             ax = bx
             ay = by
@@ -312,7 +334,6 @@ class CraterInputController(
                 aimDragCommitted = false
                 aimSnapshotAngle = -1
                 aimSnapshotPower = -1
-                hadSecondPointer = false
             } else {
                 // Remaining finger after pinch stays in PAN_MAP until lifted so lifting 1 finger never aims
                 activeIntent = ActiveSwipeIntent.PAN_MAP
@@ -342,6 +363,24 @@ class CraterInputController(
         if (abs(deg - lastDetentAngle) >= 4) {
             lastDetentAngle = deg
             onAimDetent()
+        }
+    }
+
+    private fun applySliderPower(uiX: Float) {
+        val tank = engine.activeTank() ?: return
+        if (!tank.isHuman || !tank.alive || engine.projectiles.isNotEmpty()) return
+        val pwr = ArenaSwipeLogic.computeSliderPower(
+            touchUiX = uiX,
+            trackLeftX = powerTrackLeftX,
+            trackRightX = powerTrackRightX,
+            maxAllowedPower = tank.maxAllowedPower,
+        )
+        if (pwr != tank.power) {
+            engine.setActiveAim(tank.angleDeg, pwr)
+            if (abs(pwr - lastDetentPower) >= 3) {
+                lastDetentPower = pwr
+                onAimDetent()
+            }
         }
     }
 }

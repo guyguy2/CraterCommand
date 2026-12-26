@@ -663,6 +663,11 @@ object CraterUiLayout {
         val ammo: HitRect,
         val guide: HitRect,
         val fuse: HitRect,
+        val powerSlider: HitRect,
+        val powerTrackLeftX: Float,
+        val powerTrackRightX: Float,
+        val powerTrackY: Float,
+        val powerTelemetryY: Float,
         val driveLeft: HitRect,
         val driveRight: HitRect,
         val fire: HitRect,
@@ -702,12 +707,29 @@ object CraterUiLayout {
         val driveRight = HitRect(fire.x - sectionGap - driveW, btnY, driveW, btnH)
         val driveLeft = HitRect(driveRight.x - gap - driveW, btnY, driveW, btnH)
 
+        val centerMinX = fuse.x + fuse.w + sectionGap
+        val centerMaxX = driveLeft.x - sectionGap
+        val availCenterW = (centerMaxX - centerMinX).coerceAtLeast(180f)
+        val sliderW = availCenterW.coerceAtMost(420f)
+        val sliderX = centerMinX + (availCenterW - sliderW) * 0.5f
+        val powerSlider = HitRect(sliderX, btnY, sliderW, btnH)
+        val trackPadX = 16f
+        val powerTrackLeftX = powerSlider.x + trackPadX
+        val powerTrackRightX = powerSlider.x + powerSlider.w - trackPadX
+        val powerTrackY = powerSlider.y + 18f
+        val powerTelemetryY = powerSlider.y + 44f
+
         return BottomRailGeometry(
             railTopY = railTopY,
             hudBottomY = hudBottomY,
             ammo = ammo,
             guide = guide,
             fuse = fuse,
+            powerSlider = powerSlider,
+            powerTrackLeftX = powerTrackLeftX,
+            powerTrackRightX = powerTrackRightX,
+            powerTrackY = powerTrackY,
+            powerTelemetryY = powerTelemetryY,
             driveLeft = driveLeft,
             driveRight = driveRight,
             fire = fire,

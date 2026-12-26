@@ -22,6 +22,7 @@ import com.happypuppy.cratercommand.sim.OrdnanceCatalog
 import com.happypuppy.cratercommand.sim.PlayerSlotConfig
 import com.happypuppy.cratercommand.sim.SaveState
 import com.happypuppy.cratercommand.sim.ShopTab
+import com.happypuppy.cratercommand.sim.TankState
 import com.happypuppy.cratercommand.sim.TurnMode
 import com.happypuppy.cratercommand.sim.WallMode
 import com.happypuppy.cratercommand.sim.WeaponId
@@ -93,6 +94,24 @@ class CraterHudAndModals(
 ) {
     private val layout = GlyphLayout()
     private val scratchColor = Color()
+    private var cachedRailAngle = -1
+    private var cachedRailPower = -1
+    private var cachedRailMaxPower = -1
+    private var cachedRailTelemetry = ""
+
+    private fun railTelemetryText(angleDeg: Int, power: Int, maxAllowedPower: Int): String {
+        if (angleDeg != cachedRailAngle || power != cachedRailPower || maxAllowedPower != cachedRailMaxPower) {
+            cachedRailAngle = angleDeg
+            cachedRailPower = power
+            cachedRailMaxPower = maxAllowedPower
+            cachedRailTelemetry = if (maxAllowedPower < TankState.MAX_POWER) {
+                "ANG $angleDeg  |  PWR $power/$maxAllowedPower"
+            } else {
+                "ANG $angleDeg  |  PWR $power"
+            }
+        }
+        return cachedRailTelemetry
+    }
 
     // Cached pure-Kotlin layouts (recomputed only when viewport or safe insets change)
     private var cachedW = -1f
@@ -650,18 +669,70 @@ class CraterHudAndModals(
                 GameUiPrimitives.drawButtonFilled(
                     shapes, input.guideRect,
                     if (tank.guidanceActive) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.SURFACE_ELEVATED,
-                    GameUiPalette.BORDER_SUBTLE, 8f,
+                    if (tank.guidanceActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.BORDER_SUBTLE, 8f,
                 )
             }
             if (tank.gearOf(GearId.CONTACT_TRIGGER) > 0) {
                 GameUiPrimitives.drawButtonFilled(
                     shapes, input.fuseRect,
                     if (tank.contactFuseActive) GameUiPalette.ACCENT_WARN else GameUiPalette.SURFACE_ELEVATED,
-                    GameUiPalette.BORDER_SUBTLE, 8f,
+                    if (tank.contactFuseActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.BORDER_SUBTLE, 8f,
                 )
             }
 
             val btnBg = if (humanActive) GameUiPalette.SURFACE_ELEVATED else GameUiPalette.SURFACE_CARD
+            // Center Power Slider + persistent ANG / PWR telemetry card
+            val sliderBorder = if (input.isScrubbingPower) GameUiPalette.ACCENT_WARN else GameUiPalette.BORDER_SUBTLE
+            GameUiPrimitives.drawButtonFilled(shapes, input.powerSliderRect, btnBg, sliderBorder, 10f)
+
+            val trackLeft = input.powerTrackLeftX
+            val trackRight = input.powerTrackRightX
+            val trackW = (trackRight - trackLeft).coerceAtLeast(1f)
+            val trackY = input.powerTrackY
+            val trackH = 8f
+            val capRatio = (tank.maxAllowedPower.toFloat() / TankState.MAX_POWER.toFloat()).coerceIn(0f, 1f)
+            val pwrRatio = (tank.power.toFloat() / TankState.MAX_POWER.toFloat()).coerceIn(0f, 1f)
+            val capX = trackLeft + trackW * capRatio
+            val knobX = trackLeft + trackW * pwrRatio
+
+            // Full 0..100 track background
+            GameUiPrimitives.drawRoundedRectFilled(
+                shapes,
+                trackLeft,
+                trackY - trackH * 0.5f,
+                trackW,
+                trackH,
+                4f,
+                GameUiPalette.BG_CANVAS,
+            )
+            // Damaged HP power-cap locked zone + cap marker
+            if (tank.maxAllowedPower < TankState.MAX_POWER) {
+                val lockedW = (trackRight - capX).coerceAtLeast(0f)
+                if (lockedW > 2f) {
+                    scratchColor.set(GameUiPalette.ACCENT_DANGER.r, GameUiPalette.ACCENT_DANGER.g, GameUiPalette.ACCENT_DANGER.b, 0.36f)
+                    GameUiPrimitives.drawRoundedRectFilled(shapes, capX, trackY - trackH * 0.5f, lockedW, trackH, 3f, scratchColor)
+                }
+                shapes.color = GameUiPalette.ACCENT_DANGER
+                shapes.rect(capX - 1.5f, trackY - 7f, 3f, 14f)
+            }
+            // Active power fill
+            val fillW = (knobX - trackLeft).coerceAtLeast(4f)
+            val fillColor = if (humanActive) {
+                GameUiPalette.ACCENT_WARN
+            } else {
+                scratchColor.set(GameUiPalette.TEXT_SECONDARY.r, GameUiPalette.TEXT_SECONDARY.g, GameUiPalette.TEXT_SECONDARY.b, 0.55f)
+            }
+            GameUiPrimitives.drawRoundedRectFilled(shapes, trackLeft, trackY - trackH * 0.5f, fillW, trackH, 4f, fillColor)
+            // Tactile thumb knob
+            val outerR = if (input.isScrubbingPower) 11f else 9.5f
+            val innerR = if (input.isScrubbingPower) 8f else 6.5f
+            shapes.color = if (humanActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY
+            shapes.circle(knobX, trackY, outerR, 18)
+            shapes.color = if (humanActive) GameUiPalette.ACCENT_WARN else GameUiPalette.SURFACE_ELEVATED
+            shapes.circle(knobX, trackY, innerR, 16)
+            shapes.color = GameUiPalette.BG_CANVAS
+            shapes.circle(knobX, trackY, 2.4f, 10)
+
             if (tank.gearOf(GearId.DRIVE_FUEL) > 0) {
                 GameUiPrimitives.drawButtonFilled(shapes, input.driveLeftRect, btnBg, GameUiPalette.BORDER_SUBTLE, 8f)
                 GameUiPrimitives.drawButtonFilled(shapes, input.driveRightRect, btnBg, GameUiPalette.BORDER_SUBTLE, 8f)
@@ -794,22 +865,18 @@ class CraterHudAndModals(
                 color = if (input.weaponDrawerOpen) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
             )
 
-            if (tank.gearOf(GearId.HEAT_GUIDANCE) > 0) {
-                GameUiPrimitives.drawCenteredText(
-                    batch, font, layout, "GDE",
-                    input.guideRect.centerX, input.guideRect.centerY,
-                    scale = fontScaleFactor * UiTypography.HUD_GEAR_BTN,
-                    color = if (tank.guidanceActive) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
-                )
+            val telemetryText = railTelemetryText(tank.angleDeg, tank.power, tank.maxAllowedPower)
+            val telemetryColor = when {
+                !humanActive -> GameUiPalette.TEXT_SECONDARY
+                input.isScrubbingPower || input.isActivelyAiming -> GameUiPalette.ACCENT_WARN
+                else -> GameUiPalette.TEXT_PRIMARY
             }
-            if (tank.gearOf(GearId.CONTACT_TRIGGER) > 0) {
-                GameUiPrimitives.drawCenteredText(
-                    batch, font, layout, "FSE",
-                    input.fuseRect.centerX, input.fuseRect.centerY,
-                    scale = fontScaleFactor * UiTypography.HUD_GEAR_BTN,
-                    color = if (tank.contactFuseActive) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
-                )
-            }
+            GameUiPrimitives.drawCenteredText(
+                batch, font, layout, telemetryText,
+                input.powerSliderRect.centerX, input.powerTelemetryY,
+                scale = fontScaleFactor * UiTypography.HUD_WIND_BAR,
+                color = telemetryColor,
+            )
         }
 
         // Weapon Drawer text & icons
@@ -887,6 +954,38 @@ class CraterHudAndModals(
         }
         UiIcons.drawPauseIcon(shapes, pauseBtnRect.centerX, pauseBtnRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.95f)
         if (tank != null) {
+            if (tank.gearOf(GearId.HEAT_GUIDANCE) > 0) {
+                val guideColor = when {
+                    tank.guidanceActive -> GameUiPalette.BG_CANVAS
+                    humanActive -> GameUiPalette.TEXT_PRIMARY
+                    else -> GameUiPalette.TEXT_SECONDARY
+                }
+                val guideBg = if (tank.guidanceActive) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.SURFACE_ELEVATED
+                UiIcons.drawHeatGuidanceIcon(
+                    shapes,
+                    input.guideRect.centerX,
+                    input.guideRect.centerY,
+                    color = guideColor,
+                    bgCutout = guideBg,
+                    scale = 1.05f,
+                )
+            }
+            if (tank.gearOf(GearId.CONTACT_TRIGGER) > 0) {
+                val fuseColor = when {
+                    tank.contactFuseActive -> GameUiPalette.BG_CANVAS
+                    humanActive -> GameUiPalette.TEXT_PRIMARY
+                    else -> GameUiPalette.TEXT_SECONDARY
+                }
+                val fuseBg = if (tank.contactFuseActive) GameUiPalette.ACCENT_WARN else GameUiPalette.SURFACE_ELEVATED
+                UiIcons.drawContactFuseIcon(
+                    shapes,
+                    input.fuseRect.centerX,
+                    input.fuseRect.centerY,
+                    color = fuseColor,
+                    bgCutout = fuseBg,
+                    scale = 1.05f,
+                )
+            }
             if (tank.gearOf(GearId.DRIVE_FUEL) > 0) {
                 val arrowColor = if (humanActive) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY
                 UiIcons.drawLeftArrowIcon(shapes, input.driveLeftRect.centerX, input.driveLeftRect.centerY, arrowColor, scale = 0.95f)
@@ -1042,14 +1141,6 @@ class CraterHudAndModals(
                 scale = fontScaleFactor * UiTypography.SUBTITLE,
                 color = if (unlocked) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
             )
-            if (!unlocked) {
-                GameUiPrimitives.drawCenteredText(
-                    batch, font, layout, "LOCKED",
-                    r.centerX, r.centerY - 14f,
-                    scale = fontScaleFactor * UiTypography.BODY,
-                    color = GameUiPalette.TEXT_SECONDARY,
-                )
-            }
         }
         drawCenteredTextWithIconOffset(
             batch, font, "BACK", modalSecondaryRect,
@@ -1058,14 +1149,24 @@ class CraterHudAndModals(
         )
         batch.end()
 
-        // Drawn campaign stars (filled warn for earned, hollow subtle for unearned) + BACK arrow
+        // Drawn campaign stars (filled warn for earned, hollow subtle for unearned), locked padlocks + BACK arrow
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
         for (i in 0 until 15) {
             val stars = save.campaignStars[i + 1] ?: 0
             val unlocked = CampaignCatalog.isStageUnlocked(i + 1, save.maxUnlockedStage)
-            if (!unlocked) continue
             val r = stageRects[i]
+            if (!unlocked) {
+                UiIcons.drawPadlockIcon(
+                    shapes,
+                    r.centerX,
+                    r.centerY - 14f,
+                    color = GameUiPalette.TEXT_SECONDARY,
+                    bgCutout = GameUiPalette.SURFACE_CARD,
+                    scale = 0.86f,
+                )
+                continue
+            }
             val tileBg = if (stars > 0) {
                 GameUiPalette.SURFACE_ELEVATED
             } else {
@@ -1172,9 +1273,7 @@ class CraterHudAndModals(
                 scale = fontScaleFactor * UiTypography.BUTTON_COMPACT, color = if (active) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
             )
         }
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "-", minusPlayerRect.centerX, minusPlayerRect.centerY, fontScaleFactor * UiTypography.STEPPER_SIGN)
         GameUiPrimitives.drawCenteredText(batch, font, layout, "${setupConfig.players.size} TANKS", setupGeo.countCenterX, minusPlayerRect.centerY, fontScaleFactor * UiTypography.ROW_VALUE)
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "+", plusPlayerRect.centerX, plusPlayerRect.centerY, fontScaleFactor * UiTypography.STEPPER_SIGN)
 
         for (i in setupConfig.players.indices) {
             val slot = setupConfig.players[i]
@@ -1197,21 +1296,16 @@ class CraterHudAndModals(
         GameUiPrimitives.drawCenteredText(batch, font, layout, "BIOME: ${setupConfig.biome.label.uppercase()}", biomeRect.centerX, biomeRect.centerY, fontScaleFactor * UiTypography.BUTTON_COMPACT)
         GameUiPrimitives.drawCenteredText(batch, font, layout, "WALLS: ${setupConfig.wallMode.label.uppercase()}", wallRect.centerX, wallRect.centerY, fontScaleFactor * UiTypography.BUTTON_COMPACT)
 
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "DIRT:${if (setupConfig.fallingDirtEnabled) "ON" else "OFF"}",
-            dirtToggleRect.centerX, dirtToggleRect.centerY, fontScaleFactor * UiTypography.BUTTON_COMPACT,
-            if (setupConfig.fallingDirtEnabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
-        )
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "WX:${if (setupConfig.weatherFrontsEnabled) "ON" else "OFF"}",
-            weatherToggleRect.centerX, weatherToggleRect.centerY, fontScaleFactor * UiTypography.BUTTON_COMPACT,
-            if (setupConfig.weatherFrontsEnabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
-        )
-        GameUiPrimitives.drawCenteredText(
-            batch, font, layout, "MKT:${if (setupConfig.freeMarketEnabled) "ON" else "OFF"}",
-            marketToggleRect.centerX, marketToggleRect.centerY, fontScaleFactor * UiTypography.BUTTON_COMPACT,
-            if (setupConfig.freeMarketEnabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
-        )
+        val toggleScale = fontScaleFactor * UiTypography.BUTTON_COMPACT
+        val dirtText = "DIRT:${if (setupConfig.fallingDirtEnabled) "ON" else "OFF"}"
+        val weatherText = "WX:${if (setupConfig.weatherFrontsEnabled) "ON" else "OFF"}"
+        val marketText = "MKT:${if (setupConfig.freeMarketEnabled) "ON" else "OFF"}"
+        val dirtFg = if (setupConfig.fallingDirtEnabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+        val weatherFg = if (setupConfig.weatherFrontsEnabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+        val marketFg = if (setupConfig.freeMarketEnabled) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+        drawCenteredTextWithIconOffset(batch, font, dirtText, dirtToggleRect, toggleScale, dirtFg, iconW = 16f, gap = 5f)
+        drawCenteredTextWithIconOffset(batch, font, weatherText, weatherToggleRect, toggleScale, weatherFg, iconW = 16f, gap = 5f)
+        drawCenteredTextWithIconOffset(batch, font, marketText, marketToggleRect, toggleScale, marketFg, iconW = 16f, gap = 5f)
 
         drawCenteredTextWithIconOffset(
             batch, font, "BACK", modalSecondaryRect,
@@ -1223,6 +1317,29 @@ class CraterHudAndModals(
 
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
+        UiIcons.drawMinusIcon(
+            shapes,
+            minusPlayerRect.centerX,
+            minusPlayerRect.centerY,
+            if (setupConfig.players.size > 2) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
+            scale = 1.0f,
+        )
+        UiIcons.drawPlusIcon(
+            shapes,
+            plusPlayerRect.centerX,
+            plusPlayerRect.centerY,
+            if (setupConfig.players.size < 6) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
+            scale = 1.0f,
+        )
+        val dirtBg = if (setupConfig.fallingDirtEnabled) GameUiPalette.ACCENT_SUCCESS else GameUiPalette.SURFACE_ELEVATED
+        val marketBg = if (setupConfig.freeMarketEnabled) GameUiPalette.ACCENT_WARN else GameUiPalette.SURFACE_ELEVATED
+        val dirtIx = iconCenterXForLabelButton(font, dirtText, dirtToggleRect, toggleScale, iconW = 16f, gap = 5f)
+        UiIcons.drawTerrainMoundIcon(shapes, dirtIx, dirtToggleRect.centerY, dirtFg, dirtBg, scale = 0.72f)
+        val weatherIx = iconCenterXForLabelButton(font, weatherText, weatherToggleRect, toggleScale, iconW = 16f, gap = 5f)
+        UiIcons.drawWeatherCloudIcon(shapes, weatherIx, weatherToggleRect.centerY, weatherFg, scale = 0.72f)
+        val marketIx = iconCenterXForLabelButton(font, marketText, marketToggleRect, toggleScale, iconW = 16f, gap = 5f)
+        UiIcons.drawMarketCoinIcon(shapes, marketIx, marketToggleRect.centerY, marketFg, marketBg, scale = 0.72f)
+
         val backIx = iconCenterXForLabelButton(font, "BACK", modalSecondaryRect, fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 18f, gap = 8f)
         UiIcons.drawBackArrowIcon(shapes, backIx, modalSecondaryRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.80f)
         shapes.end()
@@ -1379,9 +1496,10 @@ class CraterHudAndModals(
 
         for (i in tabs.indices) {
             val active = tabs[i] == selectedShopTab
+            val r = shopTabRects[i]
             GameUiPrimitives.drawCenteredText(
                 batch, font, layout, tabs[i].label,
-                shopTabRects[i].centerX, shopTabRects[i].centerY,
+                r.centerX, r.y + r.h * 0.28f,
                 scale = fontScaleFactor * UiTypography.SHOP_TAB, color = if (active) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY,
             )
         }
@@ -1444,9 +1562,39 @@ class CraterHudAndModals(
         val summary = "HEAVY SHELLS: $heavyN\nMIRV: $mirvN | NUKES: $nukeN\nSHIELDS: $shieldN | CHUTES: $chuteN\nFUEL: $fuelN | NEXT: R${engine.currentRound + 1}"
         GameUiPrimitives.drawLeftText(batch, font, layout, summary, shopGeo.loadoutBodyX, shopGeo.loadoutBodyY, fontScaleFactor * UiTypography.SHOP_LOADOUT_BODY, GameUiPalette.TEXT_PRIMARY)
 
-        GameUiPrimitives.drawCenteredText(batch, font, layout, "AUTO-EQUIP", shopAutoEquipRect.centerX, shopAutoEquipRect.centerY, fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.BG_CANVAS)
+        drawCenteredTextWithIconOffset(
+            batch, font, "AUTO-EQUIP", shopAutoEquipRect,
+            fontScaleFactor * UiTypography.BUTTON_SECONDARY, GameUiPalette.BG_CANVAS,
+            iconW = 20f, gap = 8f,
+        )
         GameUiPrimitives.drawCenteredText(batch, font, layout, "READY", shopReadyRect.centerX, shopReadyRect.centerY, fontScaleFactor * UiTypography.CTA_PRIMARY, GameUiPalette.BG_CANVAS)
         batch.end()
+
+        // Category tab icons (stacked cleanly above labels) + AUTO-EQUIP bolt icon
+        GameUiPrimitives.enableAlphaBlend()
+        shapes.begin(ShapeRenderer.ShapeType.Filled)
+        for (i in tabs.indices) {
+            val tab = tabs[i]
+            val active = tab == selectedShopTab
+            val r = shopTabRects[i]
+            val fg = if (active) GameUiPalette.BG_CANVAS else GameUiPalette.TEXT_PRIMARY
+            val bg = if (active) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.SURFACE_ELEVATED
+            val iconY = r.y + r.h * 0.71f
+            val iconScale = if (r.h >= 52f) 0.74f else 0.68f
+            when (tab) {
+                ShopTab.ARTILLERY -> UiIcons.drawShellIcon(shapes, r.centerX, iconY, fg, bg, scale = iconScale)
+                ShopTab.CLUSTER_ROLL -> UiIcons.drawClusterIcon(shapes, r.centerX, iconY, fg, scale = iconScale)
+                ShopTab.EARTH_ENG -> UiIcons.drawTerrainMoundIcon(shapes, r.centerX, iconY, fg, bg, scale = iconScale)
+                ShopTab.ENERGY_RECON -> UiIcons.drawFlameIcon(shapes, r.centerX, iconY, fg, bg, scale = iconScale)
+                ShopTab.DEFENSE_GEAR -> UiIcons.drawShieldIcon(shapes, r.centerX, iconY, fg, bg, scale = iconScale)
+            }
+        }
+        val autoIx = iconCenterXForLabelButton(
+            font, "AUTO-EQUIP", shopAutoEquipRect,
+            fontScaleFactor * UiTypography.BUTTON_SECONDARY, iconW = 20f, gap = 8f,
+        )
+        UiIcons.drawAutoEquipBoltIcon(shapes, autoIx, shopAutoEquipRect.centerY, GameUiPalette.BG_CANVAS, scale = 0.85f)
+        shapes.end()
     }
 
     private fun renderMatchOver(

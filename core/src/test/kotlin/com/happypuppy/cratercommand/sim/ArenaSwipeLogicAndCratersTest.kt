@@ -133,13 +133,36 @@ class ArenaSwipeLogicAndCratersTest {
         }
         assertEquals(ArenaSwipeLogic.AIM_HANDLE_MAX_DIST, distances.last(), 0.5f)
 
-        // Dragging outward scales power within 8..maxAllowedPower (0..100 scale)
+        // 1:1 round-trip: touching the visible Aim Reticle Handle keeps angle & power exact (zero jump)
+        for (p in powers) {
+            val (hx, hy) = ArenaSwipeLogic.aimHandleWorldPos(tankX, tankY, angle, p)
+            val (outDeg, outPwr) = ArenaSwipeLogic.computeSkyVectorAim(hx, hy, tankX, tankY, maxAllowedPower = 100)
+            assertEquals("Round-trip angle at power $p", angle, outDeg)
+            assertEquals("Round-trip power at power $p", p, outPwr)
+        }
+
+        // Clamping at low drag, damaged maxAllowedPower cap, and beyond max handle reach
         val (_, lowPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 20f, tankY + 20f, tankX, tankY, maxAllowedPower = 100)
-        val (_, midPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 250f, tankY + 200f, tankX, tankY, maxAllowedPower = 100)
-        val (_, maxPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 600f, tankY + 400f, tankX, tankY, maxAllowedPower = 100)
+        val (_, cappedPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 180f, tankY + 180f, tankX, tankY, maxAllowedPower = 55)
+        val (_, maxPwr) = ArenaSwipeLogic.computeSkyVectorAim(tankX + 300f, tankY + 250f, tankX, tankY, maxAllowedPower = 100)
         assertEquals(ArenaSwipeLogic.MIN_DRAG_POWER, lowPwr)
-        assertTrue("Mid drag should sit in mid 0..100 range, got $midPwr", midPwr in 50..75)
+        assertEquals(55, cappedPwr)
         assertEquals(100, maxPwr)
+    }
+
+    @Test
+    fun powerSliderMapsTrackProportionallyAndRespectsDamagePowerCap() {
+        val leftX = 320f
+        val rightX = 620f
+        assertEquals(TankState.MIN_POWER, ArenaSwipeLogic.computeSliderPower(leftX - 20f, leftX, rightX, maxAllowedPower = 100))
+        assertEquals(TankState.MIN_POWER, ArenaSwipeLogic.computeSliderPower(leftX, leftX, rightX, maxAllowedPower = 100))
+        assertEquals(50, ArenaSwipeLogic.computeSliderPower(470f, leftX, rightX, maxAllowedPower = 100))
+        assertEquals(100, ArenaSwipeLogic.computeSliderPower(rightX, leftX, rightX, maxAllowedPower = 100))
+        assertEquals(100, ArenaSwipeLogic.computeSliderPower(rightX + 40f, leftX, rightX, maxAllowedPower = 100))
+
+        // Damaged tank (maxAllowedPower = 60) caps upper half of slider cleanly while preserving scale below cap
+        assertEquals(30, ArenaSwipeLogic.computeSliderPower(leftX + 90f, leftX, rightX, maxAllowedPower = 60))
+        assertEquals(60, ArenaSwipeLogic.computeSliderPower(rightX, leftX, rightX, maxAllowedPower = 60))
     }
 
     @Test

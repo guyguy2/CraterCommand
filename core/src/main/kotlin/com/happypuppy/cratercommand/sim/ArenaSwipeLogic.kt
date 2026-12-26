@@ -37,7 +37,6 @@ object ArenaSwipeLogic {
     const val AIM_HANDLE_HIT_RADIUS_WORLD = 52f
     const val AIM_HANDLE_MIN_DIST = 52f
     const val AIM_HANDLE_MAX_DIST = 180f
-    const val POWER_PER_WORLD_UNIT = 0.195f
     const val MIN_DRAG_POWER = 8
     const val ZOOMED_IN_THRESHOLD_RATIO = 0.94f
     const val ZOOMED_OUT_THRESHOLD_RATIO = 1.04f
@@ -115,7 +114,9 @@ object ArenaSwipeLogic {
     }
 
     /**
-     * Converts a battlefield world drag point into clamped turret (angleDeg, power).
+     * Converts a battlefield world drag point into clamped turret (angleDeg, power) using an
+     * exact 1:1 inverse of [aimHandleDistance] so grabbing the visible Aim Reticle Handle never
+     * jumps power and full 0..100 power stays reachable even when zoomed in.
      */
     fun computeSkyVectorAim(
         worldX: Float,
@@ -125,10 +126,29 @@ object ArenaSwipeLogic {
         maxAllowedPower: Int,
     ): Pair<Int, Int> {
         val dx = worldX - tankX
-        val dy = (worldY - (tankY + 12f)).coerceAtLeast(8f)
+        val dy = (worldY - (tankY + 14f)).coerceAtLeast(8f)
         val deg = (atan2(dy, dx) * (180f / PI.toFloat())).roundToInt().coerceIn(5, 175)
         val dist = hypot(dx, dy)
-        val pwr = (dist * POWER_PER_WORLD_UNIT).roundToInt().coerceIn(MIN_DRAG_POWER, maxAllowedPower.coerceAtLeast(MIN_DRAG_POWER))
+        val ratio = ((dist - AIM_HANDLE_MIN_DIST) / (AIM_HANDLE_MAX_DIST - AIM_HANDLE_MIN_DIST)).coerceIn(0f, 1f)
+        val rawPower = (ratio * TankState.MAX_POWER.toFloat()).roundToInt()
+        val pwr = rawPower.coerceIn(MIN_DRAG_POWER, maxAllowedPower.coerceAtLeast(MIN_DRAG_POWER))
         return deg to pwr
+    }
+
+    /**
+     * Maps a horizontal UI touch X inside the bottom-rail power slider track [trackLeftX..trackRightX]
+     * into a clamped power value in [TankState.MIN_POWER..maxAllowedPower].
+     */
+    fun computeSliderPower(
+        touchUiX: Float,
+        trackLeftX: Float,
+        trackRightX: Float,
+        maxAllowedPower: Int,
+    ): Int {
+        val span = (trackRightX - trackLeftX).coerceAtLeast(1f)
+        val ratio = ((touchUiX - trackLeftX) / span).coerceIn(0f, 1f)
+        val raw = (ratio * TankState.MAX_POWER.toFloat()).roundToInt()
+        val cap = maxAllowedPower.coerceIn(TankState.MIN_POWER, TankState.MAX_POWER)
+        return raw.coerceIn(TankState.MIN_POWER, cap)
     }
 }

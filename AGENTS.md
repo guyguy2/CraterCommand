@@ -12,7 +12,7 @@ Repo-specific contract for **Crater Command** (`com.happypuppy.cratercommand`). 
 - `core/src/main/kotlin/com/happypuppy/cratercommand/sim/` MUST have zero `com.badlogic.gdx.*` imports so `:core:test` runs deterministically on the JVM.
 - `:app:testDebugUnitTest` depends on `:core:test` so `cicd/scripts/local-ci.sh` executes all simulation and contrast tests.
 - Keep `render()` allocation-free, restore `GL_BLEND` before blended `ShapeRenderer` passes, and dispose all GPU/audio assets in `dispose()`.
-- Preserve two-stage sky drag aiming + explicit icon-only fire button (drag release never fires; no bottom angle/power stepper clutter), pinch-zoom/pan camera, pass-and-play privacy curtain, and auto-pause on background. Keep Android resource strings in `app/src/main/res/values/strings.xml` (currently `app_name`, `rate_app_subtitle`, `privacy_policy_url`; in-game canvas UI text lives in Kotlin).
+- Preserve two-stage sky drag aiming (1:1 Aim Reticle Handle distance mapping; bare sky taps ignored until drag passes deadzone) + center bottom-rail Power slider with persistent `ANG | PWR` telemetry (no +/- stepper clutter) + explicit icon-only fire button (drag release never fires), pinch-zoom/pan camera, pass-and-play privacy curtain, and auto-pause on background. Keep Android resource strings in `app/src/main/res/values/strings.xml` (currently `app_name`, `rate_app_subtitle`, `privacy_policy_url`; in-game canvas UI text lives in Kotlin).
 
 ## Build & Verify
 ```bash

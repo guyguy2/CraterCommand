@@ -294,7 +294,7 @@ class CraterCommandGdxGame(
                     showTrajectoryStub = save.trajectoryPreview,
                     showGhostArc = save.ghostShotEnabled,
                     reducedMotion = reducedMotion,
-                    isActivelyAiming = inputController.isActivelyAiming,
+                    isActivelyAiming = inputController.isActivelyAiming || inputController.isScrubbingPower,
                     highContrastSymbols = save.highContrastSymbols,
                     safeTop = safeTop,
                 )

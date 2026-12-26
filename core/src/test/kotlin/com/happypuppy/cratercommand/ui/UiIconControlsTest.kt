@@ -27,10 +27,27 @@ class UiIconControlsTest {
         assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.HUD_CAMERA_FIT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.HUD_ZOOM_OUT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.HUD_ZOOM_IN.tier)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_GUIDE.tier)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_FUSE.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.RAIL_POWER_SLIDER.tier)
+        assertTrue("RAIL_POWER_SLIDER minSize must be >= 60", CraterUiControls.RAIL_POWER_SLIDER.minSize >= 60f)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_DRIVE_LEFT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_DRIVE_RIGHT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_FIRE.tier)
         assertTrue("RAIL_FIRE minSize must be >= 64", CraterUiControls.RAIL_FIRE.minSize >= 64f)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.CAMPAIGN_STAGE_LOCKED.tier)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.SETUP_PLAYERS_MINUS.tier)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.SETUP_PLAYERS_PLUS.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SETUP_TOGGLE_DIRT.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SETUP_TOGGLE_WEATHER.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SETUP_TOGGLE_MARKET.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SHOP_AUTO_EQUIP.tier)
+        assertTrue("SHOP_AUTO_EQUIP minSize must be >= 64", CraterUiControls.SHOP_AUTO_EQUIP.minSize >= 64f)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SHOP_TAB_ARTILLERY.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SHOP_TAB_CLUSTER.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SHOP_TAB_EARTH.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SHOP_TAB_ENERGY.tier)
+        assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.SHOP_TAB_DEFENSE.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.SETTINGS_CLOSE.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.ABOUT_CLOSE.tier)
         assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.HUD_FAST_FORWARD.tier)
@@ -68,14 +85,20 @@ class UiIconControlsTest {
             "ammo" to rail.ammo,
             "guide" to rail.guide,
             "fuse" to rail.fuse,
+            "powerSlider" to rail.powerSlider,
             "driveLeft" to rail.driveLeft,
             "driveRight" to rail.driveRight,
         )) {
             assertTrue("$name w >= 48", rect.w >= CraterUiControls.MIN_TOUCH_TARGET)
             assertTrue("$name h >= 48", rect.h >= CraterUiControls.MIN_TOUCH_TARGET)
         }
+        assertTrue("powerSlider w >= 180", rail.powerSlider.w >= 180f)
+        assertTrue("powerSlider h >= 60", rail.powerSlider.h >= 60f)
+        assertTrue("powerSlider track span > 140", rail.powerTrackRightX - rail.powerTrackLeftX > 140f)
         assertTrue("gap ammo->guide >= 8", rail.guide.x - (rail.ammo.x + rail.ammo.w) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap guide->fuse >= 8", rail.fuse.x - (rail.guide.x + rail.guide.w) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("gap fuse->powerSlider >= 8", rail.powerSlider.x - (rail.fuse.x + rail.fuse.w) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("gap powerSlider->driveLeft >= 8", rail.driveLeft.x - (rail.powerSlider.x + rail.powerSlider.w) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap driveLeft->driveRight >= 8", rail.driveRight.x - (rail.driveLeft.x + rail.driveLeft.w) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap driveRight->fire >= 8", rail.fire.x - (rail.driveRight.x + rail.driveRight.w) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("center clear gap fuse->driveLeft >= 8", rail.driveLeft.x - (rail.fuse.x + rail.fuse.w) >= CraterUiControls.MIN_CONTROL_GAP)
@@ -101,6 +124,57 @@ class UiIconControlsTest {
             "About closeX must not overlap logo",
             overlaps(about.closeX, HitRect(about.card.centerX - 48f, about.logoBottomY, 96f, about.logoH)),
         )
+    }
+
+    @Test
+    fun matchSetupArmoryAndCampaignIconControlsMeetTouchFloorsAndNonOverlap() {
+        val setup = CraterUiLayout.matchSetup(960f, 540f)
+        for ((name, rect) in listOf(
+            "minusPlayer" to setup.minusPlayer,
+            "plusPlayer" to setup.plusPlayer,
+            "dirtToggle" to setup.dirtToggle,
+            "weatherToggle" to setup.weatherToggle,
+            "marketToggle" to setup.marketToggle,
+        )) {
+            assertTrue("$name w >= 48", rect.w >= CraterUiControls.MIN_TOUCH_TARGET)
+            assertTrue("$name h >= 48", rect.h >= CraterUiControls.MIN_TOUCH_TARGET)
+        }
+        assertTrue(
+            "gap minus->plus >= 8",
+            setup.plusPlayer.x - (setup.minusPlayer.x + setup.minusPlayer.w) >= CraterUiControls.MIN_CONTROL_GAP,
+        )
+        assertTrue(
+            "gap dirt->weather >= 8",
+            setup.weatherToggle.x - (setup.dirtToggle.x + setup.dirtToggle.w) >= CraterUiControls.MIN_CONTROL_GAP,
+        )
+        assertTrue(
+            "gap weather->market >= 8",
+            setup.marketToggle.x - (setup.weatherToggle.x + setup.weatherToggle.w) >= CraterUiControls.MIN_CONTROL_GAP,
+        )
+
+        val shop = CraterUiLayout.armoryShop(960f, 540f)
+        assertTrue("autoEquip w >= 64", shop.autoEquip.w >= CraterUiControls.SHOP_AUTO_EQUIP.minSize)
+        assertTrue("autoEquip h >= 64", shop.autoEquip.h >= CraterUiControls.SHOP_AUTO_EQUIP.minSize)
+        assertTrue("gap ready->autoEquip >= 8", shop.autoEquip.y - (shop.ready.y + shop.ready.h) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertEquals(5, shop.tabs.size)
+        for (i in shop.tabs.indices) {
+            val tab = shop.tabs[i]
+            assertTrue("shop tab $i w >= 48", tab.w >= CraterUiControls.MIN_TOUCH_TARGET)
+            assertTrue("shop tab $i h >= 48", tab.h >= CraterUiControls.MIN_TOUCH_TARGET)
+            if (i > 0) {
+                assertFalse("shop tabs ${i - 1} and $i must not overlap", overlaps(shop.tabs[i - 1], tab))
+            }
+        }
+
+        val campaign = CraterUiLayout.campaign(960f, 540f)
+        for (i in campaign.stages.indices) {
+            val tile = campaign.stages[i]
+            assertTrue("campaign stage $i w >= 64", tile.w >= CraterUiControls.CAMPAIGN_STAGE_LOCKED.minSize)
+            assertTrue("campaign stage $i h >= 64", tile.h >= CraterUiControls.CAMPAIGN_STAGE_LOCKED.minSize)
+            // Padlock icon centered at (tile.centerX, tile.centerY - 14f) stays cleanly inside tile
+            val lockBox = HitRect(tile.centerX - 8f, tile.centerY - 14f - 9f, 16f, 19f)
+            assertTrue("padlock fits inside stage tile $i", lockBox.y >= tile.y + 4f && lockBox.y + lockBox.h <= tile.centerY + 4f)
+        }
     }
 
     private fun overlaps(a: HitRect, b: HitRect): Boolean =

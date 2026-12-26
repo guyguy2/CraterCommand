@@ -27,6 +27,9 @@ object CraterUiControls {
     val HUD_ZOOM_OUT = IconControlSpec("hud_zoom_out", "Zoom out to view upper sky and trajectory", ControlPresentationTier.ICON_ONLY, minSize = 64f)
     val HUD_ZOOM_IN = IconControlSpec("hud_zoom_in", "Zoom in on battlefield", ControlPresentationTier.ICON_ONLY, minSize = 64f)
     val HUD_PAUSE = IconControlSpec("hud_pause", "Pause match", ControlPresentationTier.ICON_ONLY)
+    val RAIL_GUIDE = IconControlSpec("rail_guide", "Toggle heat-seeking missile guidance", ControlPresentationTier.ICON_ONLY)
+    val RAIL_FUSE = IconControlSpec("rail_fuse", "Toggle contact impact fuse", ControlPresentationTier.ICON_ONLY)
+    val RAIL_POWER_SLIDER = IconControlSpec("rail_power_slider", "Adjust firing power slider", ControlPresentationTier.ICON_AND_LABEL, minSize = 60f)
     val RAIL_DRIVE_LEFT = IconControlSpec("rail_drive_left", "Drive tank left", ControlPresentationTier.ICON_ONLY)
     val RAIL_DRIVE_RIGHT = IconControlSpec("rail_drive_right", "Drive tank right", ControlPresentationTier.ICON_ONLY)
     val RAIL_FIRE = IconControlSpec("rail_fire", "Fire selected weapon", ControlPresentationTier.ICON_ONLY, minSize = 64f)
@@ -35,7 +38,20 @@ object CraterUiControls {
     val TITLE_ABOUT = IconControlSpec("title_about", "About Crater Command", ControlPresentationTier.ICON_AND_LABEL)
 
     val CAMPAIGN_BACK = IconControlSpec("campaign_back", "Back to title", ControlPresentationTier.ICON_AND_LABEL)
+    val CAMPAIGN_STAGE_LOCKED = IconControlSpec("campaign_stage_locked", "Locked campaign stage", ControlPresentationTier.ICON_ONLY, minSize = 64f)
     val SETUP_BACK = IconControlSpec("setup_back", "Back to title", ControlPresentationTier.ICON_AND_LABEL)
+    val SETUP_PLAYERS_MINUS = IconControlSpec("setup_players_minus", "Decrease player count", ControlPresentationTier.ICON_ONLY)
+    val SETUP_PLAYERS_PLUS = IconControlSpec("setup_players_plus", "Increase player count", ControlPresentationTier.ICON_ONLY)
+    val SETUP_TOGGLE_DIRT = IconControlSpec("setup_toggle_dirt", "Toggle falling dirt physics", ControlPresentationTier.ICON_AND_LABEL)
+    val SETUP_TOGGLE_WEATHER = IconControlSpec("setup_toggle_weather", "Toggle dynamic weather fronts", ControlPresentationTier.ICON_AND_LABEL)
+    val SETUP_TOGGLE_MARKET = IconControlSpec("setup_toggle_market", "Toggle free market pricing", ControlPresentationTier.ICON_AND_LABEL)
+
+    val SHOP_AUTO_EQUIP = IconControlSpec("shop_auto_equip", "Auto-equip recommended loadout", ControlPresentationTier.ICON_AND_LABEL, minSize = 64f)
+    val SHOP_TAB_ARTILLERY = IconControlSpec("shop_tab_artillery", "Artillery weapons category", ControlPresentationTier.ICON_AND_LABEL)
+    val SHOP_TAB_CLUSTER = IconControlSpec("shop_tab_cluster", "Cluster and roller weapons category", ControlPresentationTier.ICON_AND_LABEL)
+    val SHOP_TAB_EARTH = IconControlSpec("shop_tab_earth", "Earth and engineering weapons category", ControlPresentationTier.ICON_AND_LABEL)
+    val SHOP_TAB_ENERGY = IconControlSpec("shop_tab_energy", "Energy, fire, and recon weapons category", ControlPresentationTier.ICON_AND_LABEL)
+    val SHOP_TAB_DEFENSE = IconControlSpec("shop_tab_defense", "Defense and utility gear category", ControlPresentationTier.ICON_AND_LABEL)
 
     val PAUSE_SETTINGS = IconControlSpec("pause_settings", "Open settings", ControlPresentationTier.ICON_AND_LABEL)
     val PAUSE_RESTART = IconControlSpec("pause_restart", "Restart match", ControlPresentationTier.ICON_AND_LABEL)
@@ -62,13 +78,28 @@ object CraterUiControls {
         HUD_ZOOM_OUT,
         HUD_ZOOM_IN,
         HUD_PAUSE,
+        RAIL_GUIDE,
+        RAIL_FUSE,
+        RAIL_POWER_SLIDER,
         RAIL_DRIVE_LEFT,
         RAIL_DRIVE_RIGHT,
         RAIL_FIRE,
         TITLE_SETTINGS,
         TITLE_ABOUT,
         CAMPAIGN_BACK,
+        CAMPAIGN_STAGE_LOCKED,
         SETUP_BACK,
+        SETUP_PLAYERS_MINUS,
+        SETUP_PLAYERS_PLUS,
+        SETUP_TOGGLE_DIRT,
+        SETUP_TOGGLE_WEATHER,
+        SETUP_TOGGLE_MARKET,
+        SHOP_AUTO_EQUIP,
+        SHOP_TAB_ARTILLERY,
+        SHOP_TAB_CLUSTER,
+        SHOP_TAB_EARTH,
+        SHOP_TAB_ENERGY,
+        SHOP_TAB_DEFENSE,
         PAUSE_SETTINGS,
         PAUSE_RESTART,
         PAUSE_MAIN_MENU,
