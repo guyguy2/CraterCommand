@@ -1,3 +1,4 @@
-Clean HUD Update (1.1.5):
-- Replaced the lower-right Fire button text with a bold launching-shell icon
-- Removed the bottom angle and power stepper clutter in favor of direct drag aiming
+Sky Camera & Zoom Update (1.1.6):
+- Pan and scroll up into the upper sky or zoom out past full view to see high-arc trajectories clearly
+- Improved default framing on elevated terrain so tanks stay centered with more open sky above them
+- Added quick Zoom Out and Zoom In buttons in MAP mode and preserved zoomed-out views while firing

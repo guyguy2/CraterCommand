@@ -535,7 +535,15 @@ class UiTypographyAndLayoutTest {
         for (vp in viewports) {
             val tag = "${vp.worldW}x${vp.worldH}"
             val top = CraterUiLayout.topHud(vp.worldW, vp.worldH, vp.safeTop, vp.safeLeft, vp.safeRight)
-            assertTouchFloor("$tag TopHUD", listOf("ff" to top.ffBtn, "cam" to top.camBtn, "pause" to top.pauseBtn, "fit" to top.fitBtn, "modePill" to top.modePill))
+            assertTouchFloor("$tag TopHUD", listOf(
+                "ff" to top.ffBtn,
+                "cam" to top.camBtn,
+                "pause" to top.pauseBtn,
+                "fit" to top.fitBtn,
+                "zoomOut" to top.zoomOutBtn,
+                "zoomIn" to top.zoomInBtn,
+                "modePill" to top.modePill,
+            ))
             val headerBox = leftInkBox("COMMANDER HP:100 $99,999 R10/10", top.tankHeaderX, top.topBarY + top.topBarH * 0.5f, UiTypography.HUD_TOP_BAR)
             for (wf in WeatherFront.entries) {
                 val windText = "WIND 90 [CONCRETE]${UiTypography.compactWeatherLabel(wf.name)}"
@@ -548,16 +556,23 @@ class UiTypographyAndLayoutTest {
                     "pause" to top.pauseBtn,
                 ))
             }
-            assertNoOverlaps("$tag TopHUD-Floating", listOf("modePill" to top.modePill, "fit" to top.fitBtn))
+            assertNoOverlaps("$tag TopHUD-Floating", listOf(
+                "modePill" to top.modePill,
+                "fit" to top.fitBtn,
+                "zoomOut" to top.zoomOutBtn,
+                "zoomIn" to top.zoomInBtn,
+            ))
             assertTrue("$tag FF icon+label fits", inside(centeredInkBox("4X", top.ffBtn.centerX + 10.5f, top.ffBtn.centerY, UiTypography.HUD_TOP_BTN), top.ffBtn, 4f, 4f))
             assertTrue("$tag AIM icon+label fits", inside(centeredInkBox("AIM", top.camBtn.centerX + 12f, top.camBtn.centerY, UiTypography.HUD_TOP_BTN), top.camBtn, 4f, 4f))
             assertTrue("$tag MAP icon+label fits", inside(centeredInkBox("MAP", top.camBtn.centerX + 12f, top.camBtn.centerY, UiTypography.HUD_TOP_BTN), top.camBtn, 4f, 4f))
             assertTrue("$tag FIT icon+label fits", inside(centeredInkBox("FIT", top.fitBtn.centerX + 12f, top.fitBtn.centerY, UiTypography.HUD_TOP_BTN), top.fitBtn, 4f, 4f))
             for (banner in listOf(
-                "SWIPE: MOVE MAP  |  TAP TO AIM",
+                "SWIPE: PAN SKY/MAP  |  TAP TO AIM",
+                "PINCH ZOOM 0.6X  |  DRAG TO PAN",
                 "PINCH ZOOM 2.5X  |  DRAG TO PAN",
                 "AIMING GUN  |  RELEASE & TAP FIRE",
                 "DRAG RING: AIM  |  OUTSIDE: PAN",
+                "2-FINGER: PAN/ZOOM  |  TAP FIT",
             )) {
                 assertTrue(
                     "$tag ModeBanner '$banner' fits modePill ${top.modePill}",
@@ -584,6 +599,7 @@ class UiTypographyAndLayoutTest {
             )
             assertTouchFloor("$tag BottomRail", targets)
             assertNoOverlaps("$tag BottomRail", targets)
+            assertTrue("$tag zoomIn clears bottom rail", top.zoomInBtn.y >= rail.railTopY + 8f)
 
             val ammo = rail.ammo
             val ammoCompact = ammo.w < 136f
@@ -663,7 +679,8 @@ class UiTypographyAndLayoutTest {
             "shop.autoEquip" to sh.autoEquip, "shop.ready" to sh.ready,
             "round.openArmory" to rs.openArmory,
             "matchOver.playAgain" to mo.playAgain, "matchOver.mainMenu" to mo.mainMenu,
-            "top.ff" to top.ffBtn, "top.cam" to top.camBtn, "top.pause" to top.pauseBtn, "top.fit" to top.fitBtn,
+            "top.ff" to top.ffBtn, "top.cam" to top.camBtn, "top.pause" to top.pauseBtn,
+            "top.fit" to top.fitBtn, "top.zoomOut" to top.zoomOutBtn, "top.zoomIn" to top.zoomInBtn,
             "rail.fire" to rail.fire,
         ) + c.stages.mapIndexed { i, r -> "campaign.stage$i" to r } +
             ms.slots.mapIndexed { i, r -> "setup.slot$i" to r } +

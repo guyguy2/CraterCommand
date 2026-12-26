@@ -54,6 +54,8 @@ sealed class HudAction {
     data object ToggleFastForward : HudAction()
     data object ToggleCameraMode : HudAction()
     data object FitCamera : HudAction()
+    data object ZoomOut : HudAction()
+    data object ZoomIn : HudAction()
     data class SelectWeapon(val weaponId: WeaponId) : HudAction()
     data object OpenArmory : HudAction()
     data class SelectShopTab(val tab: ShopTab) : HudAction()
@@ -161,6 +163,8 @@ class CraterHudAndModals(
     private val camBtnRect = HitRect()
     private val ffBtnRect = HitRect()
     private val fitBtnRect = HitRect()
+    private val zoomOutBtnRect = HitRect()
+    private val zoomInBtnRect = HitRect()
     private val modePillRect = HitRect()
     private var fitBtnVisible = false
     private var modePillClickable = false
@@ -493,6 +497,8 @@ class CraterHudAndModals(
                     camBtnRect.contains(uiX, uiY) -> HudAction.ToggleCameraMode
                     ffBtnRect.contains(uiX, uiY) -> HudAction.ToggleFastForward
                     fitBtnVisible && fitBtnRect.contains(uiX, uiY) -> HudAction.FitCamera
+                    fitBtnVisible && zoomOutBtnRect.contains(uiX, uiY) -> HudAction.ZoomOut
+                    fitBtnVisible && zoomInBtnRect.contains(uiX, uiY) -> HudAction.ZoomIn
                     modePillClickable && modePillRect.contains(uiX, uiY) -> HudAction.ToggleCameraMode
                     else -> null
                 }
@@ -523,15 +529,19 @@ class CraterHudAndModals(
         camBtnRect.set(topHudGeo.camBtn)
         ffBtnRect.set(topHudGeo.ffBtn)
         fitBtnRect.set(topHudGeo.fitBtn)
+        zoomOutBtnRect.set(topHudGeo.zoomOutBtn)
+        zoomInBtnRect.set(topHudGeo.zoomInBtn)
         modePillRect.set(topHudGeo.modePill)
 
         val tank = engine.activeTank()
         val humanActive = tank != null && tank.isHuman && tank.alive && engine.projectiles.isEmpty()
         val inMapMode = battlefieldRenderer.swipeMode == ArenaSwipeMode.PAN_MAP
         val zoomedIn = battlefieldRenderer.isZoomedIn(worldW, worldH)
-        fitBtnVisible = !input.weaponDrawerOpen && (battlefieldRenderer.manualCameraView || inMapMode || zoomedIn)
+        val cameraModified = battlefieldRenderer.manualCameraView || battlefieldRenderer.isCameraModified(worldW, worldH)
+        fitBtnVisible = !input.weaponDrawerOpen && (cameraModified || inMapMode)
         modePillClickable = !input.weaponDrawerOpen && inMapMode
-        val showModeBanner = !input.weaponDrawerOpen && (inMapMode || zoomedIn || input.isActivelyAiming || input.activeIntent == ActiveSwipeIntent.PINCH_ZOOM)
+        val showModeBanner = !input.weaponDrawerOpen &&
+            (inMapMode || cameraModified || input.isActivelyAiming || input.activeIntent == ActiveSwipeIntent.PINCH_ZOOM)
 
         GameUiPrimitives.enableAlphaBlend()
         shapes.begin(ShapeRenderer.ShapeType.Filled)
@@ -606,6 +616,20 @@ class CraterHudAndModals(
                 fitBtnRect,
                 GameUiPalette.SURFACE_CARD,
                 GameUiPalette.ACCENT_PRIMARY,
+                8f,
+            )
+            GameUiPrimitives.drawButtonFilled(
+                shapes,
+                zoomOutBtnRect,
+                GameUiPalette.SURFACE_CARD,
+                if (battlefieldRenderer.canZoomOut(worldW, worldH)) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.BORDER_SUBTLE,
+                8f,
+            )
+            GameUiPrimitives.drawButtonFilled(
+                shapes,
+                zoomInBtnRect,
+                GameUiPalette.SURFACE_CARD,
+                if (battlefieldRenderer.canZoomIn(worldW, worldH)) GameUiPalette.ACCENT_PRIMARY else GameUiPalette.BORDER_SUBTLE,
                 8f,
             )
         }
@@ -722,13 +746,14 @@ class CraterHudAndModals(
 
         if (showModeBanner) {
             val bannerText = when {
-                inMapMode -> "SWIPE: MOVE MAP  |  TAP TO AIM"
+                inMapMode -> "SWIPE: PAN SKY/MAP  |  TAP TO AIM"
                 input.activeIntent == ActiveSwipeIntent.PINCH_ZOOM -> {
                     val zx10 = (battlefieldRenderer.zoomDisplayRatio(worldW, worldH) * 10f).roundToInt()
                     "PINCH ZOOM ${zx10 / 10}.${zx10 % 10}X  |  DRAG TO PAN"
                 }
                 input.isActivelyAiming -> "AIMING GUN  |  RELEASE & TAP FIRE"
                 zoomedIn -> "DRAG RING: AIM  |  OUTSIDE: PAN"
+                cameraModified -> "2-FINGER: PAN/ZOOM  |  TAP FIT"
                 else -> ""
             }
             val bannerColor = when {
@@ -840,6 +865,24 @@ class CraterHudAndModals(
             UiIcons.drawCameraOrFitIcon(
                 shapes, fitIconX, fitBtnRect.centerY,
                 color = GameUiPalette.ACCENT_PRIMARY, bgCutout = GameUiPalette.SURFACE_CARD, fitMode = true, scale = 0.80f,
+            )
+            UiIcons.drawZoomIcon(
+                shapes,
+                zoomOutBtnRect.centerX,
+                zoomOutBtnRect.centerY,
+                color = if (battlefieldRenderer.canZoomOut(worldW, worldH)) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
+                bgCutout = GameUiPalette.SURFACE_CARD,
+                zoomIn = false,
+                scale = 1.05f,
+            )
+            UiIcons.drawZoomIcon(
+                shapes,
+                zoomInBtnRect.centerX,
+                zoomInBtnRect.centerY,
+                color = if (battlefieldRenderer.canZoomIn(worldW, worldH)) GameUiPalette.TEXT_PRIMARY else GameUiPalette.TEXT_SECONDARY,
+                bgCutout = GameUiPalette.SURFACE_CARD,
+                zoomIn = true,
+                scale = 1.05f,
             )
         }
         UiIcons.drawPauseIcon(shapes, pauseBtnRect.centerX, pauseBtnRect.centerY, GameUiPalette.TEXT_PRIMARY, scale = 0.95f)

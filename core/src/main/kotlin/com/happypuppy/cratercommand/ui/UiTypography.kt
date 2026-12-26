@@ -613,6 +613,8 @@ object CraterUiLayout {
         val camBtn: HitRect,
         val pauseBtn: HitRect,
         val fitBtn: HitRect,
+        val zoomOutBtn: HitRect,
+        val zoomInBtn: HitRect,
         val modePill: HitRect,
         val tankHeaderX: Float,
         val windCenterX: Float,
@@ -631,6 +633,8 @@ object CraterUiLayout {
         val camBtn = HitRect(pauseBtn.x - 102f, topBarY + 2f, 94f, 64f)
         val ffBtn = HitRect(camBtn.x - 82f, topBarY + 2f, 74f, 64f)
         val fitBtn = HitRect(worldW - safeRight - 104f, topBarY - 72f, 92f, 64f)
+        val zoomOutBtn = HitRect(worldW - safeRight - 76f, fitBtn.y - 72f, 64f, 64f)
+        val zoomInBtn = HitRect(worldW - safeRight - 76f, zoomOutBtn.y - 72f, 64f, 64f)
         val modePillW = 396f
         val modePill = HitRect((worldW - modePillW) * 0.5f, topBarY - 72f, modePillW, 64f)
         val tankHeaderX = safeLeft + 34f
@@ -645,6 +649,8 @@ object CraterUiLayout {
             camBtn = camBtn,
             pauseBtn = pauseBtn,
             fitBtn = fitBtn,
+            zoomOutBtn = zoomOutBtn,
+            zoomInBtn = zoomInBtn,
             modePill = modePill,
             tankHeaderX = tankHeaderX,
             windCenterX = windCenterX,

@@ -145,6 +145,33 @@ class CraterCommandGdxGame(
                 return inputController.onTouchUp(pointer, uiTouch.x, uiTouch.y)
             }
 
+            override fun scrolled(amountX: Float, amountY: Float): Boolean {
+                if (splash.isActive ||
+                    hud.isBlockingModalOpen(engine.phase) ||
+                    engine.phase != GamePhase.PLAYING ||
+                    inputController.weaponDrawerOpen
+                ) {
+                    return false
+                }
+                if (amountX == 0f && amountY == 0f) return false
+                // Scroll up (amountY < 0) pans up into the sky; with Ctrl held, amountY > 0 zooms out and amountY < 0 zooms in.
+                if (amountY != 0f &&
+                    (Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT) || Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT))
+                ) {
+                    val factor = (1f + amountY.coerceIn(-2f, 2f) * 0.10f).coerceIn(0.82f, 1.22f)
+                    battlefieldRenderer.adjustCamera(factor, 0f, 0f, battleViewport.worldWidth, battleViewport.worldHeight)
+                } else {
+                    battlefieldRenderer.adjustCamera(
+                        deltaZoom = 0f,
+                        deltaWorldX = amountX * 42f * battlefieldRenderer.cameraZoom,
+                        deltaWorldY = -amountY * 48f * battlefieldRenderer.cameraZoom,
+                        viewW = battleViewport.worldWidth,
+                        viewH = battleViewport.worldHeight,
+                    )
+                }
+                return true
+            }
+
             override fun keyDown(keycode: Int): Boolean {
                 if (splash.isActive) {
                     if (keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE) {
@@ -167,8 +194,21 @@ class CraterCommandGdxGame(
                         Input.Keys.TAB, Input.Keys.E -> { cycleOwnedWeapon(+1); return true }
                         Input.Keys.Q -> { cycleOwnedWeapon(-1); return true }
                         Input.Keys.SPACE, Input.Keys.ENTER -> {
-                            battlefieldRenderer.onShotFired()
-                            engine.fireCurrentTank()
+                            if (engine.fireCurrentTank()) {
+                                battlefieldRenderer.onShotFired(battleViewport.worldWidth, battleViewport.worldHeight)
+                            }
+                            return true
+                        }
+                        Input.Keys.MINUS -> {
+                            battlefieldRenderer.zoomStep(zoomOut = true, battleViewport.worldWidth, battleViewport.worldHeight)
+                            return true
+                        }
+                        Input.Keys.EQUALS, Input.Keys.PLUS -> {
+                            battlefieldRenderer.zoomStep(zoomOut = false, battleViewport.worldWidth, battleViewport.worldHeight)
+                            return true
+                        }
+                        Input.Keys.NUM_0 -> {
+                            battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight, lowestAliveTankY())
                             return true
                         }
                         Input.Keys.P -> { engine.pause(); return true }
@@ -187,7 +227,7 @@ class CraterCommandGdxGame(
         val (safeTop, safeBottom) = computeSafeWorldInsets()
         val (safeLeft, safeRight) = computeSafeHorizontalWorldInsets()
         inputController.updateLayout(uiViewport.worldWidth, uiViewport.worldHeight, safeTop, safeBottom, safeLeft, safeRight)
-        battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight)
+        battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight, lowestAliveTankY())
     }
 
     override fun render() {
@@ -209,7 +249,11 @@ class CraterCommandGdxGame(
                 battlefieldRenderer.onSimEvents(frameEvents, reducedMotion)
                 for (ev in frameEvents) {
                     if (ev is SimEvent.TurnChanged) {
-                        battlefieldRenderer.swipeMode = ArenaSwipeMode.AIM_GUN
+                        battlefieldRenderer.onTurnChanged(
+                            battleViewport.worldWidth,
+                            battleViewport.worldHeight,
+                            lowestAliveTankY(),
+                        )
                     } else if (ev is SimEvent.MatchEnded) {
                         recordMatchOutcome()
                     }
@@ -434,11 +478,20 @@ class CraterCommandGdxGame(
                     activeTankY = tank?.y,
                     viewW = battleViewport.worldWidth,
                     viewH = battleViewport.worldHeight,
+                    lowestAliveTankY = lowestAliveTankY(),
                 )
             }
             HudAction.FitCamera -> {
                 audio.playUiTap()
-                battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight)
+                battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight, lowestAliveTankY())
+            }
+            HudAction.ZoomOut -> {
+                audio.playUiTap()
+                battlefieldRenderer.zoomStep(zoomOut = true, battleViewport.worldWidth, battleViewport.worldHeight)
+            }
+            HudAction.ZoomIn -> {
+                audio.playUiTap()
+                battlefieldRenderer.zoomStep(zoomOut = false, battleViewport.worldWidth, battleViewport.worldHeight)
             }
             is HudAction.SelectWeapon -> {
                 audio.playUiTap()
@@ -448,6 +501,9 @@ class CraterCommandGdxGame(
             HudAction.OpenArmory -> {
                 audio.playUiTap()
                 engine.openArmoryFromRoundSummary()
+                if (engine.phase == GamePhase.PLAYING) {
+                    battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight, lowestAliveTankY())
+                }
             }
             is HudAction.SelectShopTab -> {
                 audio.playUiTap()
@@ -465,7 +521,7 @@ class CraterCommandGdxGame(
             HudAction.FinishShopTurn -> {
                 audio.playUiTap()
                 engine.finishArmoryForCurrentHuman()
-                battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight)
+                battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight, lowestAliveTankY())
             }
             HudAction.OpenSettings -> {
                 audio.playUiTap()
@@ -556,12 +612,25 @@ class CraterCommandGdxGame(
         }
     }
 
+    private fun lowestAliveTankY(): Float {
+        var lowest = Float.MAX_VALUE
+        var found = false
+        for (i in 0 until engine.tanks.size) {
+            val tank = engine.tanks[i]
+            if (tank.alive) {
+                found = true
+                if (tank.y < lowest) lowest = tank.y
+            }
+        }
+        return if (found) lowest else com.happypuppy.cratercommand.sim.BattlefieldCameraState.NO_TANK_Y
+    }
+
     private fun startMatch(matchConfig: com.happypuppy.cratercommand.sim.MatchConfig) {
         matchEndRecorded = false
         inputController.reset()
         inputController.weaponDrawerOpen = false
         engine.startNewMatch(matchConfig.copy(seed = System.currentTimeMillis() xor 19910515L))
-        battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight)
+        battlefieldRenderer.resetCamera(battleViewport.worldWidth, battleViewport.worldHeight, lowestAliveTankY())
     }
 
     private fun cycleOwnedWeapon(delta: Int) {

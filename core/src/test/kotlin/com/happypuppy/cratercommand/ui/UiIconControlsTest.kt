@@ -25,6 +25,8 @@ class UiIconControlsTest {
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.HUD_PAUSE.tier)
         assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.HUD_CAMERA_MODE.tier)
         assertEquals(ControlPresentationTier.ICON_AND_LABEL, CraterUiControls.HUD_CAMERA_FIT.tier)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.HUD_ZOOM_OUT.tier)
+        assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.HUD_ZOOM_IN.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_DRIVE_LEFT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_DRIVE_RIGHT.tier)
         assertEquals(ControlPresentationTier.ICON_ONLY, CraterUiControls.RAIL_FIRE.tier)
@@ -37,13 +39,23 @@ class UiIconControlsTest {
     @Test
     fun topHudIconButtonsMeetTouchFloorsAndEightUnitGaps() {
         val top = CraterUiLayout.topHud(960f, 540f, 0f, 0f, 0f)
-        for ((name, rect) in listOf("ff" to top.ffBtn, "cam" to top.camBtn, "pause" to top.pauseBtn, "fit" to top.fitBtn, "modePill" to top.modePill)) {
+        for ((name, rect) in listOf(
+            "ff" to top.ffBtn,
+            "cam" to top.camBtn,
+            "pause" to top.pauseBtn,
+            "fit" to top.fitBtn,
+            "zoomOut" to top.zoomOutBtn,
+            "zoomIn" to top.zoomInBtn,
+            "modePill" to top.modePill,
+        )) {
             assertTrue("$name w >= 48", rect.w >= CraterUiControls.MIN_TOUCH_TARGET)
             assertTrue("$name h >= 48", rect.h >= CraterUiControls.MIN_TOUCH_TARGET)
         }
         assertTrue("gap ff->cam >= 8", top.camBtn.x - (top.ffBtn.x + top.ffBtn.w) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap cam->pause >= 8", top.pauseBtn.x - (top.camBtn.x + top.camBtn.w) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap topBar->fit >= 8", top.topBarY - (top.fitBtn.y + top.fitBtn.h) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("gap fit->zoomOut >= 8", top.fitBtn.y - (top.zoomOutBtn.y + top.zoomOutBtn.h) >= CraterUiControls.MIN_CONTROL_GAP)
+        assertTrue("gap zoomOut->zoomIn >= 8", top.zoomOutBtn.y - (top.zoomInBtn.y + top.zoomInBtn.h) >= CraterUiControls.MIN_CONTROL_GAP)
         assertTrue("gap modePill->fit >= 8", top.fitBtn.x - (top.modePill.x + top.modePill.w) >= CraterUiControls.MIN_CONTROL_GAP)
     }
 

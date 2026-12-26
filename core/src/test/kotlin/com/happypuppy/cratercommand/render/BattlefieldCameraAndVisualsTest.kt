@@ -1,5 +1,7 @@
 package com.happypuppy.cratercommand.render
 
+import com.happypuppy.cratercommand.sim.ArenaSwipeMode
+import com.happypuppy.cratercommand.sim.BattlefieldCameraState
 import com.happypuppy.cratercommand.sim.TankSymbol
 import com.happypuppy.cratercommand.sim.TerrainField
 import com.happypuppy.cratercommand.sim.WallMode
@@ -10,6 +12,161 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BattlefieldCameraAndVisualsTest {
+
+    @Test
+    fun zoomOutAndPanUpRevealUpperSkyAndStayPutWithoutSnappingBack() {
+        val viewports = listOf(
+            960f to 540f,    // 16:9
+            1212f to 540f,   // 20:9 Pixel 10
+            960f to 720f,    // 4:3 tablet
+            2400f to 540f,   // ultra-wide split-screen
+        )
+        for ((w, h) in viewports) {
+            val fitZoom = BattlefieldCameraState.computeFitZoom(w, h)
+            val maxZoom = BattlefieldCameraState.computeMaxZoom(w, h)
+            assertTrue("maxZoom ($maxZoom) must exceed fitZoom ($fitZoom) for ${w}x$h", maxZoom > fitZoom * 1.4f)
+
+            val cam = BattlefieldCameraState()
+            cam.resetCamera(w, h, lowestAliveTankY = 330f)
+            val initialY = cam.cameraY
+            assertFalse("resetCamera starts in auto mode", cam.manualCameraView)
+
+            // 1. Pan UP at default fitZoom (e.g. 2-finger drag down) -> camera rises into upper sky & stays put
+            cam.adjustCamera(deltaZoom = 0f, deltaWorldX = 0f, deltaWorldY = 320f, viewW = w, viewH = h)
+            assertTrue("Panning up must increase cameraY (was $initialY, now ${cam.cameraY}) for ${w}x$h", cam.cameraY > initialY + 120f)
+            assertTrue("Panning up in AIM mode must keep manualCameraView=true so it does not snap back", cam.manualCameraView)
+            val pannedY = cam.cameraY
+            val visibleTopY = pannedY + h * cam.cameraZoom * 0.5f - BattlefieldCameraState.TOP_HUD_WORLD_H * cam.cameraZoom
+            assertTrue("Panned-up view must reveal upper sky above 680u (got $visibleTopY) for ${w}x$h", visibleTopY >= 680f)
+
+            // Stepping auto-follow must NOT pull the manually panned camera back down
+            repeat(30) {
+                cam.stepAutoFollow(
+                    dt = 1f / 60f,
+                    viewW = w,
+                    viewH = h,
+                    reducedMotion = false,
+                    hasProjectile = false,
+                    projX = 0f,
+                    projY = 0f,
+                    hasActiveTank = true,
+                    activeTankX = 400f,
+                    activeTankY = 330f,
+                    lowestAliveTankY = 330f,
+                )
+            }
+            assertEquals("Auto-follow must not snap back a manually panned camera", pannedY, cam.cameraY, 0.01f)
+
+            // 2. Pinch / step zoom OUT past fitZoom -> zoom increases, bedrock stays flush above bottom rail
+            cam.resetCamera(w, h, lowestAliveTankY = 330f)
+            repeat(6) { cam.zoomStep(zoomOut = true, viewW = w, viewH = h) }
+            assertEquals("Repeated zoom-out reaches maxZoom for ${w}x$h", maxZoom, cam.cameraZoom, 0.01f)
+            assertTrue("Zooming out must mark isZoomedOut=true", cam.isZoomedOut(w, h))
+            assertTrue("Zooming out must keep manualCameraView=true", cam.manualCameraView)
+            assertTrue("Zoom display ratio reflects zoom-out (< 0.8x)", cam.zoomDisplayRatio(w, h) < 0.8f)
+
+            val railWorldY = cam.cameraY - h * cam.cameraZoom * 0.5f + BattlefieldCameraState.BOTTOM_RAIL_WORLD_H * cam.cameraZoom
+            assertTrue("Zoomed-out view must not expose void below bedrock y=0 (railWorldY=$railWorldY)", railWorldY >= -0.5f)
+            val zoomedOutSkyTop = cam.cameraY + h * cam.cameraZoom * 0.5f - BattlefieldCameraState.TOP_HUD_WORLD_H * cam.cameraZoom
+            assertTrue("Zoomed-out view must expose full WORLD_H sky >= 720u (got $zoomedOutSkyTop)", zoomedOutSkyTop >= TerrainField.WORLD_H - 1f)
+        }
+    }
+
+    @Test
+    fun smartDefaultFramingLiftsHighMesaTanksAndProtectsLowCraterTanks() {
+        val w = 1212f
+        val h = 540f
+        val fitZoom = BattlefieldCameraState.computeFitZoom(w, h)
+        val baseY = BattlefieldCameraState.computeFitCenterY(h, fitZoom)
+
+        // Canyon mesa tanks at y = 330 should get lifted framing with > 180u sky above tanks
+        val mesaY = BattlefieldCameraState.computeSmartDefaultCenterY(h, fitZoom, lowestAliveTankY = 330f)
+        assertTrue("Elevated mesa tanks must lift default cameraY above baseY ($mesaY > $baseY)", mesaY > baseY + 60f)
+        val mesaSkyTop = BattlefieldRenderer.computeUnobstructedSkyTopY(mesaY, h, fitZoom, topHudBarH = 68f)
+        assertTrue("Elevated mesa must leave >= 190u sky above tanks (skyTop=$mesaSkyTop)", mesaSkyTop - 330f >= 190f)
+        val mesaRailY = mesaY - h * fitZoom * 0.5f + BattlefieldCameraState.BOTTOM_RAIL_WORLD_H * fitZoom
+        assertTrue("Elevated mesa framing must keep canyon chasm floor (144u) visible (railY=$mesaRailY)", mesaRailY <= 130f)
+
+        // Deep crater tank at y = 30 must keep camera low so the tank is never clipped behind bottom rail
+        val craterY = BattlefieldCameraState.computeSmartDefaultCenterY(h, fitZoom, lowestAliveTankY = 30f)
+        assertEquals("Low crater tank must keep base fit framing", baseY, craterY, 1f)
+    }
+
+    @Test
+    fun mapModePreservesZoomForImmediateSkyPanAndShotFollowsHighArcs() {
+        val w = 1212f
+        val h = 540f
+        val cam = BattlefieldCameraState()
+        cam.resetCamera(w, h, lowestAliveTankY = 330f)
+        val fitZoom = cam.cameraZoom
+
+        // Tapping MAP at full view must NOT force zoom-in; keeps full width while letting player pan straight up
+        cam.toggleSwipeMode(activeTankX = 400f, activeTankY = 330f, viewW = w, viewH = h, lowestAliveTankY = 330f)
+        assertEquals(ArenaSwipeMode.PAN_MAP, cam.swipeMode)
+        assertEquals("Entering MAP mode must preserve current zoom", fitZoom, cam.cameraZoom, 0.001f)
+
+        // Pan up while keeping tank visible above bottom rail, then return to AIM -> view is preserved
+        cam.adjustCamera(deltaZoom = 0f, deltaWorldX = 0f, deltaWorldY = 120f, viewW = w, viewH = h)
+        val pannedY = cam.cameraY
+        cam.toggleSwipeMode(activeTankX = 400f, activeTankY = 330f, viewW = w, viewH = h, lowestAliveTankY = 330f)
+        assertEquals(ArenaSwipeMode.AIM_GUN, cam.swipeMode)
+        assertEquals("Returning to AIM while tank is still visible preserves sky pan", pannedY, cam.cameraY, 0.01f)
+        assertTrue("manualCameraView stays true for preserved sky pan", cam.manualCameraView)
+
+        // Firing while zoomed out keeps the zoomed-out overview so player watches the whole trajectory
+        cam.zoomStep(zoomOut = true, viewW = w, viewH = h)
+        cam.zoomStep(zoomOut = true, viewW = w, viewH = h)
+        assertTrue(cam.isZoomedOut(w, h))
+        cam.onShotFired(w, h)
+        assertTrue("Zoomed-out overview persists when firing", cam.manualCameraView)
+
+        // Firing at default fit zoom releases manual lock and follows high projectiles past WORLD_H - 120
+        cam.resetCamera(w, h, lowestAliveTankY = 330f)
+        cam.onShotFired(w, h)
+        repeat(60) {
+            cam.stepAutoFollow(
+                dt = 1f / 30f,
+                viewW = w,
+                viewH = h,
+                reducedMotion = false,
+                hasProjectile = true,
+                projX = 640f,
+                projY = 820f,
+                hasActiveTank = true,
+                activeTankX = 400f,
+                activeTankY = 330f,
+                lowestAliveTankY = 330f,
+            )
+        }
+        assertTrue("Auto-follow tracks high-arc projectiles above old 600u cap (got ${cam.cameraY})", cam.cameraY > 700f)
+    }
+
+    @Test
+    fun turnChangedClearsUnmodifiedMapModeAndZoomRoundTripDoesNotRatchetLowTanks() {
+        val w = 1212f
+        val h = 540f
+        val cam = BattlefieldCameraState()
+        cam.resetCamera(w, h, lowestAliveTankY = 90f)
+        val initialY = cam.cameraY
+
+        // Tapping MAP without panning/zooming, then turn ends -> manualCameraView resets cleanly
+        cam.toggleSwipeMode(activeTankX = 400f, activeTankY = 90f, viewW = w, viewH = h, lowestAliveTankY = 90f)
+        assertTrue(cam.manualCameraView)
+        cam.onTurnChanged(w, h, lowestAliveTankY = 90f)
+        assertEquals(ArenaSwipeMode.AIM_GUN, cam.swipeMode)
+        assertFalse("TurnChanged on unmodified camera must clear manualCameraView", cam.manualCameraView)
+
+        // Zoom out to maxZoom (which raises minCamY), then zoom back in -> cameraY returns to initialY without ratcheting
+        repeat(6) { cam.zoomStep(zoomOut = true, viewW = w, viewH = h) }
+        assertTrue(cam.cameraY > initialY + 120f)
+        while (cam.cameraZoom > BattlefieldCameraState.computeFitZoom(w, h) + 0.02f) {
+            cam.zoomStep(zoomOut = false, viewW = w, viewH = h)
+        }
+        assertTrue(
+            "Zooming back in must not strand low tanks below bottom rail (initialY=$initialY, now=${cam.cameraY})",
+            cam.cameraY <= initialY + 16f,
+        )
+    }
 
     @Test
     fun autoFollowZoomNeverThrowsOnUltraWideSplitScreenWindows() {

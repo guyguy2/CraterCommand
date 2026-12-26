@@ -10,6 +10,7 @@ import com.badlogic.gdx.math.MathUtils
 import com.happypuppy.cratercommand.sim.ArenaSwipeLogic
 import com.happypuppy.cratercommand.sim.ArenaSwipeMode
 import com.happypuppy.cratercommand.sim.BallisticsSystem
+import com.happypuppy.cratercommand.sim.BattlefieldCameraState
 import com.happypuppy.cratercommand.sim.Biome
 import com.happypuppy.cratercommand.sim.CraterEngine
 import com.happypuppy.cratercommand.sim.GearId
@@ -112,12 +113,23 @@ class BattlefieldRenderer(
     private var damageSmokeAccum = 0f
     private var currentBiome: Biome = Biome.ALPINE
 
-    // Camera zoom/pan state inside 1280x720 world
-    var cameraZoom = 1.0f
-    var cameraX = TerrainField.WORLD_W * 0.5f
-    var cameraY = TerrainField.WORLD_H * 0.45f
-    var swipeMode: ArenaSwipeMode = ArenaSwipeMode.AIM_GUN
-    var manualCameraView = false
+    // Camera zoom/pan state inside 1280x720 world (+ upper sky headroom)
+    private val cameraState = BattlefieldCameraState()
+    var cameraZoom: Float
+        get() = cameraState.cameraZoom
+        set(value) { cameraState.cameraZoom = value }
+    var cameraX: Float
+        get() = cameraState.cameraX
+        set(value) { cameraState.cameraX = value }
+    var cameraY: Float
+        get() = cameraState.cameraY
+        set(value) { cameraState.cameraY = value }
+    var swipeMode: ArenaSwipeMode
+        get() = cameraState.swipeMode
+        set(value) { cameraState.swipeMode = value }
+    var manualCameraView: Boolean
+        get() = cameraState.manualCameraView
+        set(value) { cameraState.manualCameraView = value }
 
     // Precomputed 0..180 deg protractor arc table (18 segments, zero per-frame trig)
     private val protractorCos = FloatArray(19) { i -> cos((i * 10.0) * PI / 180.0).toFloat() }
@@ -126,27 +138,34 @@ class BattlefieldRenderer(
     private var cachedAimPower = -1
     private var cachedAimBadge = ""
 
-    fun isZoomedIn(viewW: Float, viewH: Float): Boolean {
-        val fitZoom = computeFitZoom(viewW, viewH)
-        return cameraZoom < fitZoom * ArenaSwipeLogic.ZOOMED_IN_THRESHOLD_RATIO
+    fun isZoomedIn(viewW: Float, viewH: Float): Boolean =
+        cameraState.isZoomedIn(viewW, viewH)
+
+    fun isZoomedOut(viewW: Float, viewH: Float): Boolean =
+        cameraState.isZoomedOut(viewW, viewH)
+
+    fun canZoomOut(viewW: Float, viewH: Float): Boolean =
+        cameraState.canZoomOut(viewW, viewH)
+
+    fun canZoomIn(viewW: Float, viewH: Float): Boolean =
+        cameraState.canZoomIn(viewW, viewH)
+
+    fun isCameraModified(viewW: Float, viewH: Float, lowestAliveTankY: Float = BattlefieldCameraState.NO_TANK_Y): Boolean =
+        cameraState.isCameraModified(viewW, viewH, lowestAliveTankY)
+
+    fun zoomDisplayRatio(viewW: Float, viewH: Float): Float =
+        cameraState.zoomDisplayRatio(viewW, viewH)
+
+    fun resetCamera(viewW: Float, viewH: Float, lowestAliveTankY: Float = BattlefieldCameraState.NO_TANK_Y) {
+        cameraState.resetCamera(viewW, viewH, lowestAliveTankY)
     }
 
-    fun zoomDisplayRatio(viewW: Float, viewH: Float): Float {
-        val fitZoom = computeFitZoom(viewW, viewH)
-        return (fitZoom / cameraZoom.coerceAtLeast(0.1f)).coerceIn(0.8f, 3.5f)
+    fun onShotFired(viewW: Float, viewH: Float) {
+        cameraState.onShotFired(viewW, viewH)
     }
 
-    fun resetCamera(viewW: Float, viewH: Float) {
-        swipeMode = ArenaSwipeMode.AIM_GUN
-        manualCameraView = false
-        cameraZoom = computeFitZoom(viewW, viewH)
-        cameraX = TerrainField.WORLD_W * 0.5f
-        cameraY = computeFitCenterY(viewH, cameraZoom)
-    }
-
-    fun onShotFired() {
-        swipeMode = ArenaSwipeMode.AIM_GUN
-        manualCameraView = false
+    fun onTurnChanged(viewW: Float, viewH: Float, lowestAliveTankY: Float = BattlefieldCameraState.NO_TANK_Y) {
+        cameraState.onTurnChanged(viewW, viewH, lowestAliveTankY)
     }
 
     fun toggleSwipeMode(
@@ -154,60 +173,20 @@ class BattlefieldRenderer(
         activeTankY: Float?,
         viewW: Float,
         viewH: Float,
+        lowestAliveTankY: Float = BattlefieldCameraState.NO_TANK_Y,
     ) {
-        if (swipeMode == ArenaSwipeMode.AIM_GUN) {
-            swipeMode = ArenaSwipeMode.PAN_MAP
-            manualCameraView = true
-            // If currently zoomed all the way out, zoom in gently so 1-finger panning moves smoothly right away
-            if (!isZoomedIn(viewW, viewH)) {
-                val fitZoom = computeFitZoom(viewW, viewH)
-                cameraZoom = (fitZoom * ArenaSwipeLogic.MAP_MODE_INSPECT_ZOOM_RATIO).coerceIn(minOf(0.45f, fitZoom), fitZoom)
-                if (activeTankX != null && activeTankY != null) {
-                    cameraX = activeTankX
-                    cameraY = activeTankY + 60f
-                }
-                clampCameraToWorld(viewW, viewH)
-            }
-        } else {
-            swipeMode = ArenaSwipeMode.AIM_GUN
-            // If the player panned away so their active tank is off-screen, snap back to full view so they can aim immediately
-            if (activeTankX != null && activeTankY != null) {
-                val halfVisW = viewW * cameraZoom * 0.46f
-                val halfVisH = viewH * cameraZoom * 0.46f
-                val tankVisible = abs(activeTankX - cameraX) <= halfVisW && abs((activeTankY + 14f) - cameraY) <= halfVisH
-                if (!tankVisible) {
-                    resetCamera(viewW, viewH)
-                }
-            }
-        }
+        cameraState.toggleSwipeMode(activeTankX, activeTankY, viewW, viewH, lowestAliveTankY)
     }
 
     fun computeFitZoom(viewW: Float, viewH: Float): Float =
         Companion.computeFitZoom(viewW, viewH)
 
-    private fun computeFitCenterY(viewH: Float, zoom: Float): Float =
-        Companion.computeFitCenterY(viewH, zoom)
-
-    private fun clampCameraToWorld(viewW: Float, viewH: Float) {
-        val halfVisW = viewW * cameraZoom * 0.5f
-        val halfVisH = viewH * cameraZoom * 0.5f
-        val minCamX = halfVisW.coerceAtMost(TerrainField.WORLD_W * 0.5f)
-        val maxCamX = (TerrainField.WORLD_W - halfVisW).coerceAtLeast(TerrainField.WORLD_W * 0.5f)
-        val minCamY = computeFitCenterY(viewH, cameraZoom).coerceAtMost(halfVisH).coerceAtLeast(110f)
-        val maxCamY = (TerrainField.WORLD_H - halfVisH).coerceAtLeast(minCamY)
-        cameraX = cameraX.coerceIn(minCamX, maxCamX)
-        cameraY = cameraY.coerceIn(minCamY, maxCamY)
+    fun adjustCamera(deltaZoom: Float, deltaWorldX: Float, deltaWorldY: Float, viewW: Float, viewH: Float) {
+        cameraState.adjustCamera(deltaZoom, deltaWorldX, deltaWorldY, viewW, viewH)
     }
 
-    fun adjustCamera(deltaZoom: Float, deltaWorldX: Float, deltaWorldY: Float, viewW: Float, viewH: Float) {
-        val fitZoom = computeFitZoom(viewW, viewH)
-        if (deltaZoom != 0f) {
-            cameraZoom = (cameraZoom * deltaZoom).coerceIn(minOf(0.45f, fitZoom), fitZoom)
-        }
-        cameraX += deltaWorldX
-        cameraY += deltaWorldY
-        clampCameraToWorld(viewW, viewH)
-        manualCameraView = isZoomedIn(viewW, viewH) || swipeMode == ArenaSwipeMode.PAN_MAP
+    fun zoomStep(zoomOut: Boolean, viewW: Float, viewH: Float) {
+        cameraState.zoomStep(zoomOut, viewW, viewH)
     }
 
     fun onResume() {
@@ -771,38 +750,31 @@ class BattlefieldRenderer(
             pop.vy *= (1f - 1.4f * dt).coerceIn(0.8f, 1f)
         }
 
-        // Gentle auto-follow when not in manual camera view
-        if (!manualCameraView && swipeMode == ArenaSwipeMode.AIM_GUN) {
-            val fitZoom = computeFitZoom(viewW, viewH)
-            val targetZoom: Float
-            val targetX: Float
-            val targetY: Float
-            val proj = engine.projectiles.firstOrNull()
-            val active = engine.activeTank()
-            if (proj != null) {
-                targetZoom = computeAutoFollowZoom(fitZoom)
-                val halfVisW = viewW * targetZoom * 0.5f
-                val minCamX = halfVisW.coerceAtMost(TerrainField.WORLD_W * 0.5f)
-                val maxCamX = (TerrainField.WORLD_W - halfVisW).coerceAtLeast(TerrainField.WORLD_W * 0.5f)
-                targetX = proj.x.coerceIn(minCamX, maxCamX)
-                targetY = proj.y.coerceIn(computeFitCenterY(viewH, targetZoom), TerrainField.WORLD_H - 120f)
-            } else if (active != null && cameraZoom < fitZoom * 0.9f) {
-                targetZoom = cameraZoom
-                val halfVisW = viewW * targetZoom * 0.5f
-                val minCamX = halfVisW.coerceAtMost(TerrainField.WORLD_W * 0.5f)
-                val maxCamX = (TerrainField.WORLD_W - halfVisW).coerceAtLeast(TerrainField.WORLD_W * 0.5f)
-                targetX = active.x.coerceIn(minCamX, maxCamX)
-                targetY = (active.y + 80f).coerceIn(computeFitCenterY(viewH, targetZoom), TerrainField.WORLD_H - 120f)
-            } else {
-                targetX = TerrainField.WORLD_W * 0.5f
-                targetY = computeFitCenterY(viewH, fitZoom)
-                targetZoom = fitZoom
+        // Gentle auto-follow when not in manual camera view (allocation-free)
+        val proj = if (engine.projectiles.isNotEmpty()) engine.projectiles[0] else null
+        val active = engine.activeTank()
+        var lowestTankY = Float.MAX_VALUE
+        var hasAliveTank = false
+        for (i in 0 until engine.tanks.size) {
+            val tank = engine.tanks[i]
+            if (tank.alive) {
+                hasAliveTank = true
+                if (tank.y < lowestTankY) lowestTankY = tank.y
             }
-            val lerpRate = if (reducedMotion) 0.25f else (dt * 4.5f).coerceIn(0f, 0.35f)
-            cameraX += (targetX - cameraX) * lerpRate
-            cameraY += (targetY - cameraY) * lerpRate
-            cameraZoom += (targetZoom - cameraZoom) * lerpRate
         }
+        cameraState.stepAutoFollow(
+            dt = dt,
+            viewW = viewW,
+            viewH = viewH,
+            reducedMotion = reducedMotion,
+            hasProjectile = proj != null,
+            projX = proj?.x ?: 0f,
+            projY = proj?.y ?: 0f,
+            hasActiveTank = active != null,
+            activeTankX = active?.x ?: 0f,
+            activeTankY = active?.y ?: 0f,
+            lowestAliveTankY = if (hasAliveTank) lowestTankY else BattlefieldCameraState.NO_TANK_Y,
+        )
     }
 
     fun render(
@@ -819,7 +791,7 @@ class BattlefieldRenderer(
         isActivelyAiming: Boolean = false,
         highContrastSymbols: Boolean = false,
         safeTop: Float = 0f,
-        topHudBarH: Float = 64f,
+        topHudBarH: Float = BattlefieldCameraState.TOP_HUD_WORLD_H,
     ) {
         terrainRenderer.syncIfDirty(engine.terrain)
 
@@ -867,7 +839,8 @@ class BattlefieldRenderer(
             topHudBarH = topHudBarH,
             safeTop = safeTop,
         )
-        drawWallModeBorders(shapes, engine.currentWallMode, unobstructedSkyTopY)
+        drawZoomedOutWorldFrame(shapes, battleCamera.position.x, battleCamera.position.y, visW, visH, engine.currentWallMode)
+        drawWallModeBorders(shapes, engine.currentWallMode, unobstructedSkyTopY, battleCamera.position.y + visH * 0.5f)
         drawWindAndWeatherCues(shapes, engine, reducedMotion, unobstructedSkyTopY)
 
         if (showGhostArc) {
@@ -1138,7 +1111,7 @@ class BattlefieldRenderer(
                 if (tank.alive && tank.isHuman && engine.projectiles.isEmpty()) {
                     val (hx, hy) = ArenaSwipeLogic.aimHandleWorldPos(tank.x, tank.y, tank.angleDeg, tank.power)
                     val label = aimBadgeText(tank.angleDeg, tank.power)
-                    val badgeY = (hy + 26f).coerceAtMost(TerrainField.WORLD_H - 22f)
+                    val badgeY = (hy + 26f).coerceAtMost(TerrainField.WORLD_H + BattlefieldCameraState.SKY_PAN_HEADROOM_WORLD - 22f)
                     val badgeX = hx.coerceIn(78f, TerrainField.WORLD_W - 78f)
                     val badgeScale = fontScaleFactor * UiTypography.BATTLEFIELD_TANK_TAG * 1.05f
                     GameUiPrimitives.drawCenteredText(
@@ -1215,23 +1188,63 @@ class BattlefieldRenderer(
         shapes.circle(mx + fx * 3f, my + fy * 3f, 5.5f * ratio, 10)
     }
 
-    private fun drawWallModeBorders(shapes: ShapeRenderer, mode: WallMode, unobstructedSkyTopY: Float) {
+    private fun drawZoomedOutWorldFrame(
+        shapes: ShapeRenderer,
+        camX: Float,
+        camY: Float,
+        visW: Float,
+        visH: Float,
+        wallMode: WallMode,
+    ) {
+        val leftX = camX - visW * 0.5f
+        val rightX = camX + visW * 0.5f
+        val bottomY = camY - visH * 0.5f
+        val topY = camY + visH * 0.5f
+        val worldW = TerrainField.WORLD_W
+
+        // Ground foundation skirt below y = 0 so zoomed-out or screen-shaken views never show sky under bedrock
+        if (bottomY < 0f) {
+            shapes.color = scratchColor.set(0.05f, 0.07f, 0.13f, 0.96f)
+            shapes.rect(leftX - 8f, bottomY - 8f, visW + 16f, -bottomY + 10f)
+        }
+
+        // Subtle side curtains & arena edge markers when zoomed out wider than WORLD_W
+        if (leftX < 0f) {
+            shapes.color = scratchColor.set(0.04f, 0.06f, 0.12f, 0.34f)
+            shapes.rect(leftX - 8f, bottomY - 8f, -leftX + 8f, visH + 16f)
+            if (wallMode == WallMode.OPEN_SKY) {
+                shapes.color = scratchColor.set(0.58f, 0.68f, 0.82f, 0.36f)
+                shapes.rect(0f, 0f, 2f, max(TerrainField.WORLD_H, topY))
+            }
+        }
+        if (rightX > worldW) {
+            shapes.color = scratchColor.set(0.04f, 0.06f, 0.12f, 0.34f)
+            shapes.rect(worldW, bottomY - 8f, rightX - worldW + 8f, visH + 16f)
+            if (wallMode == WallMode.OPEN_SKY) {
+                shapes.color = scratchColor.set(0.58f, 0.68f, 0.82f, 0.36f)
+                shapes.rect(worldW - 2f, 0f, 2f, max(TerrainField.WORLD_H, topY))
+            }
+        }
+    }
+
+    private fun drawWallModeBorders(shapes: ShapeRenderer, mode: WallMode, unobstructedSkyTopY: Float, visibleTopY: Float) {
         if (mode == WallMode.OPEN_SKY) return
         val hex = mode.accentHex.removePrefix("#")
         val rgb = hex.toInt(16)
         val w = TerrainField.WORLD_W
         val h = TerrainField.WORLD_H
+        val sideH = if (mode == WallMode.WRAP) max(h, visibleTopY) else h
         // Soft outer energy glow
         rgbToColor(rgb, 0.24f, scratchColor)
         shapes.color = scratchColor
-        shapes.rect(0f, 0f, 10f, h)
-        shapes.rect(w - 10f, 0f, 10f, h)
+        shapes.rect(0f, 0f, 10f, sideH)
+        shapes.rect(w - 10f, 0f, 10f, sideH)
         if (mode != WallMode.WRAP) shapes.rect(0f, h - 10f, w, 10f)
         // Crisp 16-bit inner rail
         rgbToColor(rgb, 0.82f, scratchColor)
         shapes.color = scratchColor
-        shapes.rect(0f, 0f, 4f, h)
-        shapes.rect(w - 4f, 0f, 4f, h)
+        shapes.rect(0f, 0f, 4f, sideH)
+        shapes.rect(w - 4f, 0f, 4f, sideH)
         if (mode != WallMode.WRAP) {
             shapes.rect(0f, h - 4f, w, 4f)
             // When the actual ceiling sits above the visible sky on wide 20:9/16:9 phones,
@@ -1734,21 +1747,20 @@ class BattlefieldRenderer(
     )
 
     companion object {
-        fun computeFitZoom(viewW: Float, viewH: Float): Float {
-            val zx = TerrainField.WORLD_W / viewW.coerceAtLeast(1f)
-            val zy = TerrainField.WORLD_H / viewH.coerceAtLeast(1f)
-            return zx.coerceIn(0.65f, max(zx, zy))
-        }
+        fun computeFitZoom(viewW: Float, viewH: Float): Float =
+            BattlefieldCameraState.computeFitZoom(viewW, viewH)
 
-        fun computeAutoFollowZoom(fitZoom: Float): Float {
-            val minZoom = minOf(0.75f, fitZoom)
-            return (fitZoom * 0.94f).coerceIn(minZoom, fitZoom)
-        }
+        fun computeMaxZoom(viewW: Float, viewH: Float): Float =
+            BattlefieldCameraState.computeMaxZoom(viewW, viewH)
 
-        fun computeFitCenterY(viewH: Float, zoom: Float): Float {
-            val visibleH = viewH * zoom
-            return (visibleH * 0.38f).coerceIn(180f, TerrainField.WORLD_H * 0.5f)
-        }
+        fun computeAutoFollowZoom(fitZoom: Float): Float =
+            BattlefieldCameraState.computeAutoFollowZoom(fitZoom)
+
+        fun computeFitCenterY(viewH: Float, zoom: Float): Float =
+            BattlefieldCameraState.computeFitCenterY(viewH, zoom)
+
+        fun computeSmartDefaultCenterY(viewH: Float, zoom: Float, lowestAliveTankY: Float = BattlefieldCameraState.NO_TANK_Y): Float =
+            BattlefieldCameraState.computeSmartDefaultCenterY(viewH, zoom, lowestAliveTankY)
 
         fun computeUnobstructedSkyTopY(
             cameraY: Float,

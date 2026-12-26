@@ -24,6 +24,8 @@ object CraterUiControls {
     val HUD_FAST_FORWARD = IconControlSpec("hud_fast_forward", "Toggle simulation speed", ControlPresentationTier.ICON_AND_LABEL)
     val HUD_CAMERA_MODE = IconControlSpec("hud_camera_mode", "Toggle swipe mode between aim gun and move map", ControlPresentationTier.ICON_AND_LABEL)
     val HUD_CAMERA_FIT = IconControlSpec("hud_camera_fit", "Reset camera to fit full battlefield", ControlPresentationTier.ICON_AND_LABEL)
+    val HUD_ZOOM_OUT = IconControlSpec("hud_zoom_out", "Zoom out to view upper sky and trajectory", ControlPresentationTier.ICON_ONLY, minSize = 64f)
+    val HUD_ZOOM_IN = IconControlSpec("hud_zoom_in", "Zoom in on battlefield", ControlPresentationTier.ICON_ONLY, minSize = 64f)
     val HUD_PAUSE = IconControlSpec("hud_pause", "Pause match", ControlPresentationTier.ICON_ONLY)
     val RAIL_DRIVE_LEFT = IconControlSpec("rail_drive_left", "Drive tank left", ControlPresentationTier.ICON_ONLY)
     val RAIL_DRIVE_RIGHT = IconControlSpec("rail_drive_right", "Drive tank right", ControlPresentationTier.ICON_ONLY)
@@ -57,6 +59,8 @@ object CraterUiControls {
         HUD_FAST_FORWARD,
         HUD_CAMERA_MODE,
         HUD_CAMERA_FIT,
+        HUD_ZOOM_OUT,
+        HUD_ZOOM_IN,
         HUD_PAUSE,
         RAIL_DRIVE_LEFT,
         RAIL_DRIVE_RIGHT,

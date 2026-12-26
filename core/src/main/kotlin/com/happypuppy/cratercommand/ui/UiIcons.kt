@@ -189,6 +189,50 @@ object UiIcons {
     }
 
     /**
+     * Magnifying glass zoom-in (+) or zoom-out (-) icon for icon-only camera zoom buttons.
+     */
+    fun drawZoomIcon(
+        shapes: ShapeRenderer,
+        cx: Float,
+        cy: Float,
+        color: Color,
+        bgCutout: Color,
+        zoomIn: Boolean,
+        scale: Float = 1f,
+    ) {
+        val lensX = cx - 2.2f * scale
+        val lensY = cy + 2.2f * scale
+        val rOut = 9.0f * scale
+        val rIn = 6.5f * scale
+
+        shapes.color = color
+        // Angled handle extending toward bottom-right
+        drawThickLine(
+            shapes,
+            lensX + 5.6f * scale,
+            lensY - 5.6f * scale,
+            cx + 10.6f * scale,
+            cy - 10.6f * scale,
+            3.2f * scale,
+        )
+        shapes.circle(cx + 10.6f * scale, cy - 10.6f * scale, 1.6f * scale, 8)
+
+        // Magnifier ring
+        shapes.circle(lensX, lensY, rOut, 22)
+        shapes.color = bgCutout
+        shapes.circle(lensX, lensY, rIn, 20)
+
+        // Minus or Plus symbol centered inside the lens
+        shapes.color = color
+        val barLen = 7.4f * scale
+        val barThick = 2.4f * scale
+        shapes.rect(lensX - barLen * 0.5f, lensY - barThick * 0.5f, barLen, barThick)
+        if (zoomIn) {
+            shapes.rect(lensX - barThick * 0.5f, lensY - barLen * 0.5f, barThick, barLen)
+        }
+    }
+
+    /**
      * Camera viewfinder icon (auto camera) or expand/fit-frame corners icon (manual camera mode).
      */
     fun drawCameraOrFitIcon(

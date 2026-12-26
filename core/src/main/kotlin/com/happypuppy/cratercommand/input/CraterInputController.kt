@@ -292,8 +292,9 @@ class CraterInputController(
             firePointer = -1
             if (inputEnabled && engine.phase == GamePhase.PLAYING && fireRect.contains(uiX, uiY)) {
                 weaponDrawerOpen = false
-                battlefieldRenderer.onShotFired()
-                engine.fireCurrentTank()
+                if (engine.fireCurrentTank()) {
+                    battlefieldRenderer.onShotFired(viewW, viewH)
+                }
             }
             return true
         }

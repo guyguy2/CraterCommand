@@ -40,6 +40,7 @@ object ArenaSwipeLogic {
     const val POWER_PER_WORLD_UNIT = 0.195f
     const val MIN_DRAG_POWER = 8
     const val ZOOMED_IN_THRESHOLD_RATIO = 0.94f
+    const val ZOOMED_OUT_THRESHOLD_RATIO = 1.04f
     const val MAP_MODE_INSPECT_ZOOM_RATIO = 0.72f
     const val AIM_COMMIT_DEADZONE_UI = 6f
 
